@@ -3,7 +3,8 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
+      "outputs": ["dist/**", ".next/**", "!.next/cache/**"],
+      "env": ["BFF_INTERNAL_URL", "NEXT_PUBLIC_BFF_URL", "NEXT_PUBLIC_PLUGGY_INCLUDE_SANDBOX"]
     },
     "dev": {
       "cache": false,

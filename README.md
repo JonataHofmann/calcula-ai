@@ -41,12 +41,42 @@ future microservice and microfrontend extraction — without premature complexit
 
 ## Getting started
 
+### Subir tudo com Docker (do zero)
+
+```bash
+# 1. Uma vez por máquina: o Keycloak precisa ter o mesmo nome dentro e fora dos containers
+echo "127.0.0.1 keycloak" | sudo tee -a /etc/hosts
+
+# 2. Configuração (segredos incluídos; ajuste se quiser)
+cp .env.example .env
+
+# 3. Sobe PostgreSQL, Keycloak (com o realm importado), API, BFF, AI-MS, banking-ms e web
+docker compose up -d --build
+```
+
+- Web: http://localhost:3030 — login `test@calcula-ai.local` / `test1234`
+- Keycloak admin: http://keycloak:8080/admin — usuário/senha em `KEYCLOAK_ADMIN` / `KEYCLOAK_ADMIN_PASSWORD`
+- Migrations rodam sozinhas no boot de api, bff e banking-ms.
+- O 9Router precisa estar no host na porta 20128 (`AI_ROUTER_URL`), senão só a IA falha.
+
+Mudou o `.env`? `docker compose up -d` aplica. Mudou `NEXT_PUBLIC_*` ou `BFF_INTERNAL_URL`?
+Rode `docker compose build web`. O realm só é reimportado em volume novo:
+`docker compose down -v` apaga os dados e reimporta tudo do zero.
+
+Só a infra (para rodar os apps com `pnpm dev` no host):
+
+```bash
+docker compose up -d postgres keycloak
+pnpm install && pnpm dev
+```
+
+### Desenvolvimento no host
+
 ```bash
 pnpm install
-docker compose up -d           # PostgreSQL + Keycloak (see docker/postgres-init.md)
-cp .env.example .env
+docker compose up -d postgres keycloak   # ver docker/postgres/init.sql
 pnpm build
-pnpm dev                       # all apps/services in watch mode
+pnpm dev                                 # all apps/services in watch mode
 ```
 
 | App/Service | Port |

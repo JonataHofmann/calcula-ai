@@ -7,7 +7,8 @@ ENV CI=true
 # NEXT_PUBLIC_* precisa existir no ambiente DURANTE o build (embutido no bundle).
 ARG NEXT_PUBLIC_BFF_URL=/bff
 ARG NEXT_PUBLIC_PLUGGY_INCLUDE_SANDBOX=true
-ARG BFF_INTERNAL_URL=http://localhost:3032
+# Lido pelo next.config.ts NO BUILD (rewrites /bff/* -> BFF). Default = rede docker.
+ARG BFF_INTERNAL_URL=http://bff:3032
 
 ENV NEXT_PUBLIC_BFF_URL=$NEXT_PUBLIC_BFF_URL
 ENV NEXT_PUBLIC_PLUGGY_INCLUDE_SANDBOX=$NEXT_PUBLIC_PLUGGY_INCLUDE_SANDBOX

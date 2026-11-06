@@ -1,39 +1,236 @@
+# Calcula AI — stack completa para subir do zero:
+#
+#   cp .env.example .env          # uma vez (ajuste se quiser)
+#   docker compose up -d --build  # sobe tudo: Postgres, Keycloak (realm importado), APIs e web
+#
+# Pré-requisito único (uma vez na máquina): o navegador e os containers acessam o
+# Keycloak pelo MESMO nome, keycloak:8080. Adicione ao /etc/hosts:
+#
+#   127.0.0.1 keycloak
+#
+# Toda configuração que muda entre ambientes vem do .env. Aqui ficam só o que é
+# estrutural: nomes da rede docker (postgres, keycloak, api...) e as portas internas
+# fixas (3030-3040), que o .env mapeia para as portas do host.
+#
+# Só a infra (sem os apps):  docker compose up -d postgres keycloak
+
+# ---------------------------------------------------------------------------------------
+# Âncoras (cada serviço recebe só o que precisa — ai-ms, por exemplo, não recebe DB)
+# ---------------------------------------------------------------------------------------
+x-base-env: &base-env
+  NODE_ENV: production
+  LOG_FORMAT: ${LOG_FORMAT:-pretty}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+
+x-keycloak-env: &keycloak-env
+  KEYCLOAK_URL: http://keycloak:8080
+  KEYCLOAK_REALM: ${KEYCLOAK_REALM:-calcula-ai}
+
+x-db-env: &db-env
+  DATABASE_URL: postgresql://${POSTGRES_USER:-finance}:${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no .env}@postgres:5432/${POSTGRES_DB:-finance}
+
 services:
+  # -------------------------------------------------------------------------------------
+  # Infra
+  # -------------------------------------------------------------------------------------
   postgres:
     image: postgres:17-alpine
     environment:
-      POSTGRES_USER: finance
-      POSTGRES_PASSWORD: finance
-      POSTGRES_DB: finance
-    ports:
-      - "5432:5432"
+      POSTGRES_USER: ${POSTGRES_USER:-finance}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no .env}
+      POSTGRES_DB: ${POSTGRES_DB:-finance}
     volumes:
       - postgres-data:/var/lib/postgresql/data
+      # Cria o banco keycloak e os schemas banking/bff (só na 1ª inicialização do volume).
       - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U finance"]
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
+
+  # Gera o realm final a partir de docker/keycloak/realm.json, trocando ${VAR} pelos
+  # valores do .env (secrets, URLs). Roda uma vez a cada `up` e termina.
+  realm-render:
+    image: node:22-alpine
+    command: ["node", "/render-realm.mjs", "/template/realm.json", "/import/realm.json"]
+    environment:
+      KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET:?Defina KEYCLOAK_CLIENT_SECRET no .env}
+      BANKING_MS_KEYCLOAK_CLIENT_SECRET: ${BANKING_MS_KEYCLOAK_CLIENT_SECRET:?Defina BANKING_MS_KEYCLOAK_CLIENT_SECRET no .env}
+      BFF_PUBLIC_URL: ${BFF_PUBLIC_URL:?Defina BFF_PUBLIC_URL no .env}
+      WEB_URL: ${WEB_URL:?Defina WEB_URL no .env}
+      TEST_USER_EMAIL: ${TEST_USER_EMAIL:?Defina TEST_USER_EMAIL no .env}
+      TEST_USER_PASSWORD: ${TEST_USER_PASSWORD:?Defina TEST_USER_PASSWORD no .env}
+      REALM_ADMIN_EMAIL: ${REALM_ADMIN_EMAIL:?Defina REALM_ADMIN_EMAIL no .env}
+      REALM_ADMIN_PASSWORD: ${REALM_ADMIN_PASSWORD:?Defina REALM_ADMIN_PASSWORD no .env}
+    volumes:
+      - ./docker/keycloak/render-realm.mjs:/render-realm.mjs:ro
+      - ./docker/keycloak/realm.json:/template/realm.json:ro
+      - keycloak-import:/import
+    restart: "no"
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.1
+    image: quay.io/keycloak/keycloak:26.3.5
     command: start-dev --import-realm
     environment:
-      KC_BOOTSTRAP_ADMIN_USERNAME: admin
-      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Defina KEYCLOAK_ADMIN_PASSWORD no .env}
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
-      KC_DB_USERNAME: finance
-      KC_DB_PASSWORD: finance
+      KC_DB_USERNAME: ${POSTGRES_USER:-finance}
+      KC_DB_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no .env}
     ports:
+      # Fixo em 8080: a URL interna (keycloak:8080) é a mesma que o navegador usa.
       - "8080:8080"
     volumes:
-      - ./docker/keycloak/realm.json:/opt/keycloak/data/import/realm.json:ro
+      - keycloak-import:/opt/keycloak/data/import:ro
       - ./docker/keycloak/themes/calcula-ai:/opt/keycloak/themes/calcula-ai:ro
     depends_on:
       postgres:
         condition: service_healthy
+      realm-render:
+        condition: service_completed_successfully
+
+  # -------------------------------------------------------------------------------------
+  # Apps / serviços
+  # -------------------------------------------------------------------------------------
+  # Migrations rodam no boot de api, banking-ms e bff (migrationsRun: true).
+  api:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    environment:
+      <<: [*base-env, *keycloak-env, *db-env]
+      API_PORT: "3031"
+      CORS_ORIGINS: ${WEB_URL:?Defina WEB_URL no .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').connect(3031,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+      start_period: 20s
+
+  ai-ms:
+    build:
+      context: .
+      dockerfile: docker/ai-ms.Dockerfile
+    environment:
+      <<: [*base-env, *keycloak-env]
+      AI_MS_PORT: "3033"
+      CORS_ORIGINS: ${WEB_URL:?Defina WEB_URL no .env}
+      AI_ROUTER_URL: ${AI_ROUTER_URL:-http://host.docker.internal:20128/v1}
+      AI_ROUTER_API_KEY: ${AI_ROUTER_API_KEY:-}
+      AI_INVOICE_MODEL: ${AI_INVOICE_MODEL:-gemini/gemini-3.5-flash-lite}
+    extra_hosts:
+      # 9Router rodando no host da máquina.
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      keycloak:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').connect(3033,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+      start_period: 20s
+
+  banking-ms:
+    build:
+      context: .
+      dockerfile: docker/banking-ms.Dockerfile
+    environment:
+      <<: [*base-env, *keycloak-env, *db-env]
+      BANKING_MS_PORT: "3034"
+      CORS_ORIGINS: ${WEB_URL:?Defina WEB_URL no .env}
+      TRANSACTIONS_MS_URL: http://api:3031
+      BANKING_MS_KEYCLOAK_CLIENT_ID: ${BANKING_MS_KEYCLOAK_CLIENT_ID:-calcula-ai-api}
+      BANKING_MS_KEYCLOAK_CLIENT_SECRET: ${BANKING_MS_KEYCLOAK_CLIENT_SECRET:?Defina BANKING_MS_KEYCLOAK_CLIENT_SECRET no .env}
+      # Obrigatórias no boot do banking-ms (bank-connections.module.ts).
+      PLUGGY_API_BASE_URL: ${PLUGGY_API_BASE_URL:-https://api.pluggy.ai}
+      PLUGGY_CLIENT_ID: ${PLUGGY_CLIENT_ID:?Defina PLUGGY_CLIENT_ID no .env (o banking-ms não sobe sem ele)}
+      PLUGGY_CLIENT_SECRET: ${PLUGGY_CLIENT_SECRET:?Defina PLUGGY_CLIENT_SECRET no .env (o banking-ms não sobe sem ele)}
+      PLUGGY_WEBHOOK_SECRET: ${PLUGGY_WEBHOOK_SECRET:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      api:
+        # Espera a api terminar as migrations (ela cria a base que o banking consome).
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').connect(3034,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+      start_period: 20s
+
+  bff:
+    build:
+      context: .
+      dockerfile: docker/bff.Dockerfile
+    environment:
+      <<: [*base-env, *keycloak-env, *db-env]
+      BFF_PORT: "3032"
+      KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-calcula-ai-web}
+      KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET:?Defina KEYCLOAK_CLIENT_SECRET no .env}
+      SESSION_SECRET: ${SESSION_SECRET:?Defina SESSION_SECRET no .env (mín. 32 caracteres)}
+      BFF_PUBLIC_URL: ${BFF_PUBLIC_URL:?Defina BFF_PUBLIC_URL no .env}
+      WEB_URL: ${WEB_URL:?Defina WEB_URL no .env}
+      SESSION_COOKIE_DOMAIN: ${SESSION_COOKIE_DOMAIN:-}
+      API_URL: http://api:3031
+      TRANSACTIONS_MS_URL: http://api:3031
+      AI_MS_URL: http://ai-ms:3033
+      BANKING_MS_URL: http://banking-ms:3034
+    depends_on:
+      postgres:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+      banking-ms:
+        condition: service_healthy
+      ai-ms:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').connect(3032,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+      start_period: 20s
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+      args:
+        # NEXT_PUBLIC_* e os rewrites do /bff são embutidos no BUILD. Se mudar no .env,
+        # rode `docker compose build web` de novo.
+        NEXT_PUBLIC_BFF_URL: ${NEXT_PUBLIC_BFF_URL:-/bff}
+        NEXT_PUBLIC_PLUGGY_INCLUDE_SANDBOX: ${NEXT_PUBLIC_PLUGGY_INCLUDE_SANDBOX:-true}
+        BFF_INTERNAL_URL: http://bff:3032
+    environment:
+      NODE_ENV: production
+      PORT: "3030"
+      BFF_INTERNAL_URL: http://bff:3032
+    ports:
+      - "${WEB_PORT:-3030}:3030"
+    depends_on:
+      bff:
+        condition: service_healthy
+
+  admin:
+    build:
+      context: .
+      dockerfile: docker/admin.Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: "3040"
 
 volumes:
   postgres-data:
+  keycloak-import:

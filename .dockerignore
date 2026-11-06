@@ -3,5 +3,14 @@
 **/.next
 **/.turbo
 **/coverage
+**/*.tsbuildinfo
+**/.DS_Store
 .git
 *.log
+
+# Segredos NUNCA entram na imagem (o COPY . . pegaria o .env). A config chega por
+# variáveis de ambiente no runtime / build args do docker-compose.yml.
+.env
+.env.*
+**/.env
+**/.env.*
