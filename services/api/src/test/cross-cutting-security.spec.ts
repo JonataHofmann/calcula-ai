@@ -20,6 +20,8 @@ import {
   makeFakeCategoryRepo,
   makeFakeHiddenRepo,
   makeFakeOverrideRepo,
+  makeFakeParentRepo,
+  makeFakeTransactionRepo,
   customCategory,
   systemCategory,
 } from '../modules/categories/__testing__/in-memory-repositories';
@@ -115,6 +117,8 @@ describe('Cross-cutting: user isolation → 404 (FR-021)', () => {
       makeFakeCategoryRepo([custom]),
       makeFakeHiddenRepo(),
       makeFakeOverrideRepo(),
+      makeFakeParentRepo(),
+      makeFakeTransactionRepo(),
     );
 
     await expect(
@@ -150,7 +154,13 @@ describe('Cross-cutting: idempotent repeated writes (regra 7)', () => {
     });
     const categoryRepo = makeFakeCategoryRepo([system]);
     const hiddenRepo = makeFakeHiddenRepo();
-    const service = new CategoriesService(categoryRepo, hiddenRepo, makeFakeOverrideRepo());
+    const service = new CategoriesService(
+      categoryRepo,
+      hiddenRepo,
+      makeFakeOverrideRepo(),
+      makeFakeParentRepo(),
+      makeFakeTransactionRepo(),
+    );
 
     await service.delete(USER_A, system.id);
     await service.delete(USER_A, system.id);
@@ -173,6 +183,8 @@ describe('Cross-cutting: idempotent repeated writes (regra 7)', () => {
       makeFakeCategoryRepo([system]),
       makeFakeHiddenRepo(),
       overrideRepo,
+      makeFakeParentRepo(),
+      makeFakeTransactionRepo(),
     );
 
     await service.update(USER_A, system.id, { name: 'Comida' });

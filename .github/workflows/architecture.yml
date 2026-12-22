@@ -41,7 +41,10 @@ jobs:
         run: corepack enable
       - name: Install
         run: pnpm install --frozen-lockfile
+      # turbo respeita `dependsOn: ["^build"]` (turbo.json): builda libs/* e packages/*
+      # (@finance/auth, config, contracts, logger, observability...) antes dos services.
+      # `pnpm --filter ... -r build` só compilava os services e falhava com TS2307.
       - name: Build backend services
-        run: pnpm --filter "./services/*" -r build
+        run: pnpm turbo run build --filter="./services/*"
       - name: Test backend services
-        run: pnpm --filter "./services/*" -r test
+        run: pnpm turbo run test --filter="./services/*"
