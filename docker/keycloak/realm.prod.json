@@ -1,0 +1,45 @@
+{
+  "realm": "calcula-ai",
+  "enabled": true,
+  "loginTheme": "calcula-ai",
+  "registrationAllowed": true,
+  "clients": [
+    {
+      "clientId": "calcula-ai-web",
+      "publicClient": false,
+      "secret": "${KEYCLOAK_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "redirectUris": ["${WEB_URL}/bff/auth/callback"],
+      "webOrigins": ["${WEB_URL}"],
+      "attributes": {
+        "post.logout.redirect.uris": "${WEB_URL}/*",
+        "pkce.code.challenge.method": "S256"
+      },
+      "protocol": "openid-connect"
+    },
+    {
+      "clientId": "calcula-ai-api",
+      "publicClient": false,
+      "secret": "${BANKING_MS_KEYCLOAK_CLIENT_SECRET}",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "protocol": "openid-connect"
+    }
+  ],
+  "roles": {
+    "realm": [
+      { "name": "user", "description": "Regular platform user" },
+      { "name": "admin", "description": "Platform administrator" },
+      { "name": "svc-transactions-import", "description": "Service account role for machine-to-machine sync imports" }
+    ]
+  },
+  "defaultRoles": ["user"],
+  "users": [
+    {
+      "username": "service-account-calcula-ai-api",
+      "enabled": true,
+      "serviceAccountClientId": "calcula-ai-api",
+      "realmRoles": ["svc-transactions-import"]
+    }
+  ]
+}
