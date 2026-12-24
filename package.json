@@ -14,7 +14,9 @@
     "check:arch": "bash scripts/check-architecture.sh --no-build",
     "check:arch:full": "bash scripts/check-architecture.sh",
     "format": "prettier --write \"**/*.{ts,tsx,md,json}\"",
-    "format:check": "prettier --check \"**/*.{ts,tsx,md,json}\""
+    "format:check": "prettier --check \"**/*.{ts,tsx,md,json}\"",
+    "gate": "bash scripts/quality-gate.sh",
+    "gate:changed": "bash scripts/quality-gate.sh --changed"
   },
   "devDependencies": {
     "prettier": "^3.4.2",
