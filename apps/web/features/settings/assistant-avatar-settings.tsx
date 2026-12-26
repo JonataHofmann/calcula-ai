@@ -1,13 +1,24 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { Button, Card } from '@finance/ui';
-import { ImagePlus, RotateCcw } from 'lucide-react';
-import { AvatarPicker } from 'pinecone-avatars';
+import { Button, Card, Select, type SelectOption } from '@finance/ui';
+import { Dices, ImagePlus, RotateCcw } from 'lucide-react';
+import { generateRandomConfig, type AvatarConfig } from 'pinecone-avatars';
 import { useAppDispatch, useAppSelector } from '../../hooks/use-store';
 import { resetAvatar, selectAvatar, setAvatar } from '../../store/assistant-avatar-slice';
 import { AvatarView } from '../ai/assistant-avatar';
 import { useAvatarPersistence } from '../ai/use-avatar-persistence';
+import { BACKGROUND_LABELS, EXPRESSION_LABELS, HAIR_LABELS, TSHIRT_LABELS } from './avatar-options';
+
+const toOptions = (labels: Record<string, string>): SelectOption[] =>
+  Object.entries(labels).map(([value, label]) => ({ value, label }));
+
+const FIELDS: { key: keyof AvatarConfig; label: string; options: SelectOption[] }[] = [
+  { key: 'expression', label: 'Expressão', options: toOptions(EXPRESSION_LABELS) },
+  { key: 'hair', label: 'Cabelo', options: toOptions(HAIR_LABELS) },
+  { key: 'tshirt', label: 'Camiseta', options: toOptions(TSHIRT_LABELS) },
+  { key: 'background', label: 'Fundo', options: toOptions(BACKGROUND_LABELS) },
+];
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const TARGET_SIZE = 128;
@@ -70,17 +81,29 @@ export function AssistantAvatarSettings() {
         <div>
           <p className="text-text text-sm font-semibold">Avatar do assistente</p>
           <p className="text-text-muted text-sm">
-            Monte o personagem do assistente (fundo, cabelo, expressão e camiseta) ou use uma
+            Escolha expressão, cabelo, camiseta e fundo do personagem, sorteie um visual ou use uma
             imagem sua. A escolha fica salva neste navegador.
           </p>
         </div>
       </div>
 
-      <div className="flex justify-center">
-        <AvatarPicker
-          value={avatar.config}
-          onChange={(config) => dispatch(setAvatar({ config, image: null }))}
-        />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {FIELDS.map(({ key, label, options }) => (
+          <Select
+            key={key}
+            label={label}
+            options={options}
+            value={avatar.config[key]}
+            onChange={(event) =>
+              dispatch(
+                setAvatar({
+                  config: { ...avatar.config, [key]: event.target.value } as AvatarConfig,
+                  image: null,
+                }),
+              )
+            }
+          />
+        ))}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -95,6 +118,13 @@ export function AssistantAvatarSettings() {
         <Button variant="secondary" onClick={() => fileRef.current?.click()}>
           <ImagePlus aria-hidden="true" />
           Usar uma imagem
+        </Button>
+        <Button
+          variant="secondary"
+          onClick={() => dispatch(setAvatar({ config: generateRandomConfig(), image: null }))}
+        >
+          <Dices aria-hidden="true" />
+          Aleatório
         </Button>
         <Button variant="ghost" onClick={() => dispatch(resetAvatar())}>
           <RotateCcw aria-hidden="true" />
