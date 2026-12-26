@@ -1,4 +1,4 @@
-import { invoiceDueDate, invoiceDueDateForPurchase } from './billing-cycle';
+import { invoiceClosingDate, invoiceDueDate, invoiceDueDateForPurchase } from './billing-cycle';
 
 /** ISO calendar day (UTC) of a Date, for concise assertions. */
 function day(d: Date): string {
@@ -58,5 +58,26 @@ describe('invoiceDueDate (imported statement, unchanged)', () => {
 
   it('clamps to the month last day', () => {
     expect(day(invoiceDueDate('2026-02', 31))).toBe('2026-02-28');
+  });
+});
+
+describe('invoiceClosingDate', () => {
+  it('closing before due day: closes in the same month as the due date', () => {
+    expect(day(invoiceClosingDate('2026-11', 3, 10))).toBe('2026-11-03');
+  });
+
+  it('closing after due day: closes in the previous month', () => {
+    expect(day(invoiceClosingDate('2026-11', 25, 5))).toBe('2026-10-25');
+    expect(day(invoiceClosingDate('2026-01', 25, 5))).toBe('2025-12-25');
+  });
+
+  it('clamps to the last day of short months', () => {
+    expect(day(invoiceClosingDate('2026-03', 31, 5))).toBe('2026-02-28');
+  });
+
+  it('is consistent with invoiceDueDateForPurchase (a purchase on the closing day lands in this invoice)', () => {
+    const closing = invoiceClosingDate('2026-11', 25, 5);
+    const due = invoiceDueDateForPurchase(closing, 25, 5);
+    expect(day(due)).toBe('2026-11-05');
   });
 });

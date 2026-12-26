@@ -1,3 +1,5 @@
+import { Logger } from '@nestjs/common';
+
 export interface RateLimitOptions {
   /** Mensagens permitidas por janela. */
   max: number;
@@ -14,6 +16,7 @@ export type AcquireResult =
  * Instância única hoje; trocar por Redis só se o ai-ms escalar horizontalmente (research R10).
  */
 export class RateLimitService {
+  private readonly logger = new Logger(RateLimitService.name);
   private readonly hits = new Map<string, number[]>();
   private readonly active = new Set<string>();
 
@@ -37,6 +40,7 @@ export class RateLimitService {
     const windowMs = this.opts.windowSec * 1000;
     const recent = (this.hits.get(userId) ?? []).filter((t) => now - t < windowMs);
     if (recent.length >= this.opts.max) {
+      this.logger.warn('chat rate limit hit'); // sem identificar o usuário nem conteúdo
       this.hits.set(userId, recent);
       const oldest = recent[0] as number;
       return {

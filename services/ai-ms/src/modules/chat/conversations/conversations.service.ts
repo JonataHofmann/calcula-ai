@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
@@ -52,6 +52,8 @@ type TextMessage = { role: 'user' | 'assistant'; content: string };
  */
 @Injectable()
 export class ConversationsService {
+  private readonly logger = new Logger(ConversationsService.name);
+
   constructor(
     @InjectRepository(ConversationEntity) private readonly conversations: Repository<ConversationEntity>,
     @InjectRepository(MessageEntity) private readonly messages: Repository<MessageEntity>,
@@ -61,6 +63,7 @@ export class ConversationsService {
     const entity = await this.conversations.save(
       this.conversations.create({ id: uuidv4(), userId, title: DEFAULT_TITLE }),
     );
+    this.logger.log('conversation created');
     return toSummary(entity);
   }
 
@@ -127,6 +130,7 @@ export class ConversationsService {
     if (answer?.status === 'complete') return { kind: 'replay', userMessage, assistantMessage: answer };
     if (answer) {
       // failed/interrupted: apaga a antiga e regenera reutilizando o MESMO id.
+      this.logger.log(`regenerating ${answer.status} answer`);
       await this.messages.delete({ id: answer.id });
       return { kind: 'regenerate', userMessage, assistantMessageId: answer.id };
     }

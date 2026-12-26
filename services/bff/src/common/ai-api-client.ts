@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { outgoingTraceHeaders } from '@finance/observability';
 import type { InvoiceImportProgressEvent } from '@finance/contracts';
+import { proxyRequest } from './api-client';
 import { UpstreamError, upstreamMessage } from './upstream-error';
 
 /** A PDF upload forwarded from the web through the BFF to ai-ms. */
@@ -75,6 +76,74 @@ export class AiApiClient {
       });
     }
     return data as T;
+  }
+
+  /** Chamada JSON ao chat do ai-ms (`/chat/...`). Erros viram UpstreamError. */
+  chatJson<T>(method: string, path: string, token: string, body?: unknown): Promise<T> {
+    return proxyRequest<T>(this.service, this.base, method, path, { token, body });
+  }
+
+  /**
+   * POST do turno de chat (SSE). Devolve a Response SEM consumir o corpo, para o chamador
+   * fazer pipe dos bytes. Rede -> 502; !ok antes do stream -> UpstreamError com status/corpo
+   * (e Retry-After). O `signal` aborta o fetch quando o cliente desconecta.
+   */
+  async chatStream(
+    token: string,
+    path: string,
+    body: unknown,
+    signal: AbortSignal,
+  ): Promise<Response> {
+    let res: Response;
+    try {
+      res = await fetch(`${this.base}${path}`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          Accept: 'text/event-stream',
+          ...outgoingTraceHeaders(),
+        },
+        body: JSON.stringify(body),
+        signal,
+      });
+    } catch (cause) {
+      throw new UpstreamError({
+        service: this.service,
+        status: 502,
+        message: `Falha de rede ao contatar ${this.service} (POST ${path}): ${
+          cause instanceof Error ? cause.message : String(cause)
+        }`,
+        cause,
+      });
+    }
+
+    if (!res.ok) {
+      const text = await res.text();
+      let data: unknown;
+      try {
+        data = text ? JSON.parse(text) : undefined;
+      } catch {
+        data = text;
+      }
+      throw new UpstreamError({
+        service: this.service,
+        status: res.status,
+        upstreamStatus: res.status,
+        body: data,
+        retryAfter: res.headers.get('retry-after') ?? undefined,
+        message:
+          upstreamMessage(data) ?? res.statusText ?? `Erro ${res.status} em ${this.service}`,
+      });
+    }
+    if (!res.body) {
+      throw new UpstreamError({
+        service: this.service,
+        status: 502,
+        message: `${this.service} não retornou corpo de stream`,
+      });
+    }
+    return res;
   }
 
   /**

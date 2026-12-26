@@ -1,16 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Between, Repository } from 'typeorm';
 import {
   isBankId,
   isColorToken,
   isIconKey,
+  type AccountOverview,
+  type AccountsOverviewQuery,
+  type AccountsOverviewResponse,
   type CreateAccountInput,
   type UpdateAccountInput,
 } from '@finance/contracts';
 import { AccountEntity } from './entities/account.entity';
 import { TransactionEntity } from '../transactions/entities/transaction.entity';
+import { fromCents, toCents } from '../transactions/recurrence';
 import { AccountResponseDto } from './dto/account-response.dto';
 import { AccountConverter } from './converters/account.converter';
 import { AccountNotFoundError, InvalidAccountError } from './accounts.types';
@@ -36,6 +40,64 @@ export class AccountsService {
     const rows = await this.repo.find({ where: { userId }, order: { createdAt: 'ASC' } });
     this.logger.log(`Listed ${rows.length} account(s) for user ${userId}`);
     return rows.map(AccountConverter.toResponse);
+  }
+
+  /**
+   * Read-only overview per account for the assistant (T040 definition, also recorded in
+   * specs/010-family-finance-ai-chat/contracts/http-endpoints.md).
+   *
+   * `position` = cash actually moved: sum of signed amounts (income +, expense -) of the account's PAID
+   * transactions whose effective date (fallback: due date) is <= `asOf`, using `effectiveAmount ?? amount`.
+   * Accounts have no opening balance, so position starts from zero. It is the cumulative form of the
+   * dashboard rule (sum(income) - sum(expense) of `amount`), restricted to settled rows.
+   * `pendingIncome/ExpenseThisMonth` = still-pending transactions due in `asOf`'s UTC month; they are
+   * never part of `position`. Card lines (no accountId) are ignored.
+   */
+  async getOverview(
+    userId: string,
+    query: AccountsOverviewQuery,
+    now: Date = new Date(),
+  ): Promise<AccountsOverviewResponse> {
+    this.logger.log(`Building accounts overview for user ${userId}`);
+    const asOf = query.asOf ? new Date(query.asOf) : now;
+    const monthStart = new Date(Date.UTC(asOf.getUTCFullYear(), asOf.getUTCMonth(), 1));
+    const monthEnd = new Date(Date.UTC(asOf.getUTCFullYear(), asOf.getUTCMonth() + 1, 1) - 1);
+
+    const accounts = await this.repo.find({ where: { userId }, order: { createdAt: 'ASC' } });
+    if (accounts.length === 0) return { accounts: [] };
+
+    const [settled, pending] = await Promise.all([
+      this.txRepo.find({ where: { userId, status: 'paid' } }),
+      this.txRepo.find({
+        where: { userId, status: 'pending', dueDate: Between(monthStart, monthEnd) },
+      }),
+    ]);
+
+    const overview = accounts.map((account): AccountOverview => {
+      let position = 0;
+      for (const t of settled) {
+        if (t.accountId !== account.id) continue;
+        if ((t.effectiveDate ?? t.dueDate).getTime() > asOf.getTime()) continue;
+        const cents = toCents(t.effectiveAmount ?? t.amount);
+        position += t.type === 'income' ? cents : -cents;
+      }
+      let pendingIncome = 0;
+      let pendingExpense = 0;
+      for (const t of pending) {
+        if (t.accountId !== account.id) continue;
+        if (t.type === 'income') pendingIncome += toCents(t.amount);
+        else pendingExpense += toCents(t.amount);
+      }
+      return {
+        id: account.id,
+        name: account.name,
+        bankId: account.bankId,
+        position: fromCents(position),
+        pendingIncomeThisMonth: fromCents(pendingIncome),
+        pendingExpenseThisMonth: fromCents(pendingExpense),
+      };
+    });
+    return { accounts: overview };
   }
 
   async create(userId: string, input: CreateAccountInput): Promise<AccountResponseDto> {

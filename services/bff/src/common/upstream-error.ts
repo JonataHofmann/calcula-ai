@@ -13,6 +13,8 @@ export interface UpstreamErrorInfo {
   message: string;
   /** Erro original (ex.: ECONNREFUSED) — vira `cause` no log/response. */
   cause?: unknown;
+  /** Valor do cabeçalho Retry-After do upstream (429), quando presente. */
+  retryAfter?: string;
 }
 
 /**
@@ -24,6 +26,7 @@ export class UpstreamError extends HttpException {
   readonly upstreamStatus?: number;
   readonly upstreamBody?: unknown;
   readonly upstreamCause?: unknown;
+  readonly retryAfter?: string;
 
   constructor(info: UpstreamErrorInfo) {
     super(
@@ -39,6 +42,7 @@ export class UpstreamError extends HttpException {
     this.upstreamStatus = info.upstreamStatus;
     this.upstreamBody = info.body;
     this.upstreamCause = info.cause;
+    this.retryAfter = info.retryAfter;
   }
 }
 

@@ -17,6 +17,9 @@ import type {
   OverdueQuery,
   ProjectionEstimate,
   SortOrder,
+  SummaryGroup,
+  SummaryQuery,
+  SummaryResponse,
   TransactionSort,
   TransactionType,
   UpdateProjectionEstimateInput,
@@ -514,6 +517,107 @@ export class TransactionsService {
   async listOverdue(userId: string, query: OverdueQuery): Promise<Transaction[]> {
     this.logger.log(`Listing overdue transactions for user ${userId}`);
     return this.findOverdue(userId, new Date(query.before));
+  }
+
+  /**
+   * Spending/income summary over a due-date window (`from`/`to` are inclusive YYYY-MM months), the
+   * same rows as the monthly listing, so the numbers match the transactions screen. Read-only from
+   * the caller's view (like `list`, it lazily materializes fixed occurrences in the window).
+   *
+   * TODO(009-whatsapp merge): feature 009 has its own `summarize(userId, {from, to})`
+   * (income/expense/net/byCategory). It is not on this branch; reconcile both into one method on merge.
+   *
+   * `type` selects which rows are grouped (default `expense`); `totals` always cover both types
+   * under the category/account/card filters. `share` is over the grouped type's total, so groups
+   * that cannot be attributed (e.g. card rows when grouping by account) lower the sum below 100.
+   */
+  async getSummary(userId: string, query: SummaryQuery): Promise<SummaryResponse> {
+    this.logger.log(`Summarizing transactions for user ${userId}`);
+    const dueFrom = parseMonth(query.from);
+    const dueTo = new Date(addMonthClamped(parseMonth(query.to), 1).getTime() - 1);
+    const filter: FindTransactionsFilter = {
+      dueFrom,
+      dueTo,
+      categoryId: query.categoryId,
+      accountId: query.accountId,
+      creditCardId: query.creditCardId,
+      sort: 'dueDate',
+      order: 'asc',
+    };
+    if (query.categoryId) {
+      filter.categoryIds = await this.resolveCategoryFilterIds(userId, query.categoryId);
+    }
+    await this.ensureFixedOccurrences(userId, dueFrom, dueTo);
+    const rows = await this.find(userId, filter);
+
+    let income = 0;
+    let expense = 0;
+    for (const t of rows) {
+      if (t.type === 'income') income += toCents(t.amount);
+      else expense += toCents(t.amount);
+    }
+
+    const groupType: TransactionType = query.type ?? 'expense';
+    const typeTotal = groupType === 'income' ? income : expense;
+    const labels = await this.summaryLabels(userId, query.groupBy);
+
+    const buckets = new Map<string, { cents: number; count: number }>();
+    for (const t of rows) {
+      if (t.type !== groupType) continue;
+      const key =
+        query.groupBy === 'category'
+          ? t.categoryId
+          : query.groupBy === 'month'
+            ? formatMonth(t.dueDate)
+            : query.groupBy === 'account'
+              ? t.accountId
+              : t.creditCardId;
+      if (!key) continue; // not attributable to this dimension (still counted in totals)
+      const bucket = buckets.get(key) ?? { cents: 0, count: 0 };
+      bucket.cents += toCents(t.amount);
+      bucket.count += 1;
+      buckets.set(key, bucket);
+    }
+
+    const all: SummaryGroup[] = [...buckets.entries()].map(([key, b]) => ({
+      key,
+      label: labels.get(key) ?? key,
+      total: fromCents(b.cents),
+      share: shareOf(b.cents, typeTotal),
+      count: b.count,
+    }));
+    all.sort((a, b) =>
+      query.groupBy === 'month'
+        ? a.key.localeCompare(b.key)
+        : toCents(b.total) - toCents(a.total) || a.label.localeCompare(b.label),
+    );
+
+    return {
+      period: { from: query.from, to: query.to },
+      groupBy: query.groupBy,
+      totals: { income: fromCents(income), expense: fromCents(expense), net: fromCents(income - expense) },
+      groups: all.slice(0, query.limit),
+      truncated: all.length > query.limit,
+    };
+  }
+
+  /** id -> display name for the grouped dimension (user's own rows + system categories). */
+  private async summaryLabels(
+    userId: string,
+    groupBy: SummaryQuery['groupBy'],
+  ): Promise<Map<string, string>> {
+    if (groupBy === 'month') return new Map();
+    if (groupBy === 'category') {
+      const rows = await this.categoryRepo.find({
+        where: [{ ownerId: userId }, { ownerId: IsNull() }],
+      });
+      return new Map(rows.map((c) => [c.id, c.name]));
+    }
+    const rows =
+      groupBy === 'account'
+        ? await this.accountRepo.find({ where: { userId } })
+        : await this.creditCardRepo.find({ where: { userId } });
+    return new Map(rows.map((r) => [r.id, r.name]));
   }
 
   async getForecast(userId: string, query: ForecastQuery): Promise<ForecastResponse> {
@@ -1333,6 +1437,13 @@ function toResult(
 }
 
 // --- forecast projection (folded from get-forecast) ---
+
+/** Percentage of `total` as a 1-decimal string, from integer cents (no float money math). */
+function shareOf(cents: number, total: number): string {
+  if (total <= 0) return '0.0';
+  const tenths = Math.round((cents * 1000) / total);
+  return `${Math.floor(tenths / 10)}.${tenths % 10}`;
+}
 
 function parseMonth(month: string): Date {
   const [yearStr, monthStr] = month.split('-');

@@ -45,6 +45,22 @@ export function invoiceDueDateForPurchase(
 }
 
 /**
+ * Closing date of the invoice whose due date falls in `referenceMonth` ("YYYY-MM"). Inverse of
+ * {@link invoiceDueDateForPurchase}: the due date is the next `dueDay` after the closing, so the
+ * closing is in the same month when `dueDay > closingDay`, otherwise in the previous month.
+ * Day clamped to the closing month's last day.
+ */
+export function invoiceClosingDate(
+  referenceMonth: string,
+  closingDay: number,
+  dueDay: number,
+): Date {
+  const start = monthStart(referenceMonth);
+  const closingMonth = dueDay > closingDay ? start.getUTCMonth() : start.getUTCMonth() - 1;
+  return clampDay(start.getUTCFullYear(), closingMonth, closingDay);
+}
+
+/**
  * Half-open `[start, endExclusive)` window covering the reference month. Used to scope
  * replace/merge to transactions of the card whose `dueDate` falls in that month (FR-019 / R7).
  */

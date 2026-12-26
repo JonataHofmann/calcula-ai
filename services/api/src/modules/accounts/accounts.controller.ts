@@ -13,6 +13,9 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  accountsOverviewQuerySchema,
+  type AccountsOverviewQuery,
+  type AccountsOverviewResponse,
   createAccountInput,
   type CreateAccountInput,
   updateAccountInput,
@@ -41,6 +44,16 @@ export class AccountsController {
   private readonly logger = new Logger(AccountsController.name);
 
   constructor(private readonly accounts: AccountsService) {}
+
+  /** Read-only overview for the assistant; static path declared before the ':id' routes. */
+  @Get('overview')
+  overview(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query(new ZodValidationPipe(accountsOverviewQuerySchema)) query: AccountsOverviewQuery,
+  ): Promise<AccountsOverviewResponse> {
+    this.logger.log(`GET /accounts/overview user=${user.id}`);
+    return this.accounts.getOverview(user.id, query);
+  }
 
   @Get(':id/transaction-count')
   async transactionCount(

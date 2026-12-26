@@ -30,6 +30,9 @@ import {
   type ListTransactionsQuery,
   overdueQuery,
   type OverdueQuery,
+  summaryQuerySchema,
+  type SummaryQuery,
+  type SummaryResponse,
   createProjectionEstimateInput,
   type CreateProjectionEstimateInput,
   updateProjectionEstimateInput,
@@ -140,6 +143,16 @@ export class TransactionsController {
   ): Promise<ForecastResponse> {
     this.logger.log(`GET /transactions/forecast user=${user.id}`);
     return this.transactions.getForecast(user.id, query);
+  }
+
+  /** Read-only summary for the assistant; declared before ':id' so the static path wins. */
+  @Get('summary')
+  async summary(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query(new ZodValidationPipe(summaryQuerySchema)) query: SummaryQuery,
+  ): Promise<SummaryResponse> {
+    this.logger.log(`GET /transactions/summary user=${user.id}`);
+    return this.transactions.getSummary(user.id, query);
   }
 
   @Get('category-suggestions')

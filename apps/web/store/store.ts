@@ -1,5 +1,6 @@
 import { configureStore } from '@reduxjs/toolkit';
 import { transactionsUiReducer } from '../features/transactions/transactions-ui.slice';
+import { chatDraftReducer } from './chat-draft-slice';
 import { periodReducer } from './period-slice';
 import { uiReducer } from './ui-slice';
 
@@ -8,6 +9,7 @@ export const store = configureStore({
     ui: uiReducer,
     period: periodReducer,
     transactionsUi: transactionsUiReducer,
+    chatDraft: chatDraftReducer,
   },
 });
 

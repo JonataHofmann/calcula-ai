@@ -1,17 +1,36 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Between, Repository } from 'typeorm';
 import {
   isCardBrandId,
+  type CardOverview,
+  type CardsOverviewQuery,
+  type CardsOverviewResponse,
   type CreateCreditCardInput,
   type UpdateCreditCardInput,
 } from '@finance/contracts';
 import { CreditCardEntity } from './entities/credit-card.entity';
 import { TransactionEntity } from '../transactions/entities/transaction.entity';
 import { CardResponseDto } from './dto/card-response.dto';
+import {
+  invoiceClosingDate,
+  invoiceDueDate,
+  referenceMonthWindow,
+} from '../transactions/billing-cycle';
+import { addMonthClamped, fromCents, toCents } from '../transactions/recurrence';
 import { CardConverter } from './converters/card.converter';
 import { CreditCardNotFoundError, InvalidCreditCardError } from './cards.types';
+
+/** How many months after the invoice month are listed under `upcomingInstallments`. */
+const NEXT_MONTHS = 6;
+
+const monthKey = (d: Date): string =>
+  `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+
+/** Signed card-line value: purchases add, refunds (income lines) subtract. */
+const signedCents = (t: TransactionEntity): number =>
+  t.type === 'income' ? -toCents(t.amount) : toCents(t.amount);
 
 /**
  * All business logic for the cards module. Persistence is accessed exclusively
@@ -34,6 +53,74 @@ export class CardsService {
     const rows = await this.repo.find({ where: { userId }, order: { createdAt: 'ASC' } });
     this.logger.log(`Listed ${rows.length} card(s) for user ${userId}`);
     return rows.map(CardConverter.toResponse);
+  }
+
+  /**
+   * Read-only overview per card for the assistant. `month` (YYYY-MM, default current) is the invoice's
+   * reference month = the month of its due date (same convention as the invoice import). The invoice
+   * total is every card line due in that month (paid or pending, refunds subtract); `limitUsed` is the
+   * sum of PENDING card lines of any month (open invoice + future installments + overdue); installments
+   * are the pending `installment` lines grouped by due month. `now` is injectable for tests.
+   */
+  async getOverview(
+    userId: string,
+    query: CardsOverviewQuery,
+    now: Date = new Date(),
+  ): Promise<CardsOverviewResponse> {
+    this.logger.log(`Building cards overview for user ${userId}`);
+    const month = query.month ?? monthKey(now);
+    const { start, endExclusive } = referenceMonthWindow(month);
+    const nextMonths = Array.from({ length: NEXT_MONTHS }, (_, i) =>
+      monthKey(addMonthClamped(start, i + 1)),
+    );
+
+    const cards = await this.repo.find({ where: { userId }, order: { createdAt: 'ASC' } });
+    if (cards.length === 0) return { cards: [] };
+
+    const [pending, inInvoiceWindow] = await Promise.all([
+      this.txRepo.find({ where: { userId, status: 'pending' } }),
+      this.txRepo.find({
+        where: { userId, dueDate: Between(start, new Date(endExclusive.getTime() - 1)) },
+      }),
+    ]);
+
+    const overview = cards.map((card): CardOverview => {
+      const pendingLines = pending.filter((t) => t.creditCardId === card.id);
+      const invoiceLines = inInvoiceWindow.filter((t) => t.creditCardId === card.id);
+
+      const limitUsed = pendingLines.reduce((sum, t) => sum + signedCents(t), 0);
+      const invoiceTotal = invoiceLines.reduce((sum, t) => sum + signedCents(t), 0);
+
+      const installmentsByMonth = new Map<string, number>();
+      for (const t of pendingLines) {
+        if (t.recurrence !== 'installment') continue;
+        const key = monthKey(t.dueDate);
+        installmentsByMonth.set(key, (installmentsByMonth.get(key) ?? 0) + toCents(t.amount));
+      }
+
+      return {
+        id: card.id,
+        name: card.name,
+        lastDigits: card.lastDigits,
+        limit: card.limit,
+        openInvoice: {
+          month,
+          total: fromCents(invoiceTotal),
+          closingDate: invoiceClosingDate(month, card.closingDay, card.dueDay).toISOString(),
+          dueDate: invoiceDueDate(month, card.dueDay).toISOString(),
+        },
+        limitUsed: fromCents(limitUsed),
+        limitAvailable: fromCents(toCents(card.limit) - limitUsed),
+        upcomingInstallments: {
+          monthTotal: fromCents(installmentsByMonth.get(month) ?? 0),
+          nextMonthsTotal: nextMonths.map((m) => ({
+            month: m,
+            total: fromCents(installmentsByMonth.get(m) ?? 0),
+          })),
+        },
+      };
+    });
+    return { cards: overview };
   }
 
   async create(userId: string, input: CreateCreditCardInput): Promise<CardResponseDto> {

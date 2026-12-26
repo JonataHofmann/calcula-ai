@@ -13,6 +13,9 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  cardsOverviewQuerySchema,
+  type CardsOverviewQuery,
+  type CardsOverviewResponse,
   createCreditCardInput,
   type CreateCreditCardInput,
   updateCreditCardInput,
@@ -41,6 +44,16 @@ export class CardsController {
   private readonly logger = new Logger(CardsController.name);
 
   constructor(private readonly cards: CardsService) {}
+
+  /** Read-only overview for the assistant; static path declared before the ':id' routes. */
+  @Get('overview')
+  overview(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query(new ZodValidationPipe(cardsOverviewQuerySchema)) query: CardsOverviewQuery,
+  ): Promise<CardsOverviewResponse> {
+    this.logger.log(`GET /cards/overview user=${user.id}`);
+    return this.cards.getOverview(user.id, query);
+  }
 
   @Get(':id/transaction-count')
   async transactionCount(
