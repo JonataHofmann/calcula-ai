@@ -55,3 +55,10 @@ TypeORM cria a tabela `migrations` dentro do schema `ai` antes da migration que 
 | 2 | `ensureFixedOccurrences` em `/transactions/summary` | Manter (materializa fixas até 24 meses) | Rota "de leitura" cria linhas derivadas idempotentes |
 | 3 | Boot do ai-ms (schema `ai` x tabela `migrations`) | Manter sem alteração | Pode falhar no 1º boot em banco vazio; confirmar ao rodar `migration:run` |
 | 4 | Merge com 009-whatsapp | Manter as duas implementações (`getSummary` e `summarize`) | Agregação duplicada; reconciliar quando as duas branches se encontrarem |
+
+## Execução local (2026-12-26) — Docker + `pnpm run dev`
+- Docker Desktop iniciado; `docker compose up -d` → postgres (healthy) + keycloak.
+- **Decisão #3 revertida pelos fatos**: `migration:run` falhou com `schema "ai" does not exist` (TypeORM cria `ai.migrations` antes da migration que cria o schema). Correção mínima: `src/database/ensure-schema.ts` (CREATE SCHEMA IF NOT EXISTS via `pg`) usado por `migrate.ts` (CLI) e por `dataSourceFactory` no `app.module`. Migration aplicada: `CreateChatTables1766700000000`; tabelas `ai.conversations`, `ai.messages`, `ai.migrations` confirmadas.
+- `pnpm run dev`: web :3030, api :3031, bff :3032, ai-ms :3033 e banking-ms no ar, sem erros de compilação.
+- Fumaça: rotas novas respondem 401 sem token (ai-ms `/chat/conversations`, api `/transactions/summary`, `/cards/overview`, `/accounts/overview`, bff `/chat/conversations`); web `/assistente` redireciona ao login (307).
+- 9Router local (`:20128`) **fora do ar** → spike T006 e respostas reais do modelo ainda pendentes. Adicionadas ao `services/ai-ms/.env` (não versionado): `DATABASE_URL`, `API_URL`, `AI_CHAT_MODEL`.

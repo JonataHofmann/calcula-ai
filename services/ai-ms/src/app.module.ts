@@ -1,6 +1,8 @@
 import { join } from 'node:path';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { DataSource, type DataSourceOptions } from 'typeorm';
+import { ensureSchema } from './database/ensure-schema';
 import { AuthModule } from './common/auth.module';
 import { HealthModule } from './modules/health/health.module';
 import { ChatModule } from './modules/chat/chat.module';
@@ -11,15 +13,22 @@ import { MessageEntity } from './database/entities/message.entity';
 @Module({
   imports: [
     // Banco próprio do ai-ms: SOMENTE conversas/mensagens (schema `ai`). Nunca dados financeiros.
-    TypeOrmModule.forRoot({
-      type: 'postgres',
-      url: process.env.DATABASE_URL,
-      schema: 'ai',
-      entities: [ConversationEntity, MessageEntity],
-      synchronize: false,
-      // Roda migrations pendentes no boot (Docker/prod). Idempotente.
-      migrations: [join(__dirname, 'database', 'migrations', '*.{js,ts}')],
-      migrationsRun: true,
+    TypeOrmModule.forRootAsync({
+      useFactory: () => ({
+        type: 'postgres' as const,
+        url: process.env.DATABASE_URL,
+        schema: 'ai',
+        entities: [ConversationEntity, MessageEntity],
+        synchronize: false,
+        // Roda migrations pendentes no boot (Docker/prod). Idempotente.
+        migrations: [join(__dirname, 'database', 'migrations', '*.{js,ts}')],
+        migrationsRun: true,
+      }),
+      // Garante o schema `ai` ANTES do TypeORM criar a tabela de migrations dentro dele.
+      dataSourceFactory: async (options) => {
+        await ensureSchema(process.env.DATABASE_URL, 'ai');
+        return new DataSource(options as DataSourceOptions).initialize();
+      },
     }),
     AuthModule,
     HealthModule,
