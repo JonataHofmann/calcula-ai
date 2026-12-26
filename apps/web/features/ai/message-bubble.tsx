@@ -4,8 +4,9 @@ import type { AnchorHTMLAttributes } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { MessageStatus } from '@finance/contracts';
-import { cn } from '@finance/ui';
-import { Sparkles } from 'lucide-react';
+import { Check, Copy } from 'lucide-react';
+import { useState } from 'react';
+import { AssistantAvatar } from './assistant-avatar';
 
 /** Sem rehype-raw: HTML cru na resposta do modelo nunca é interpretado. */
 const MARKDOWN_COMPONENTS: Components = {
@@ -63,20 +64,6 @@ export interface MessageBubbleProps {
   streaming?: boolean;
 }
 
-export function AssistantAvatar({ className }: { className?: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        'bg-primary/10 text-primary flex h-8 w-8 shrink-0 items-center justify-center rounded-full',
-        className,
-      )}
-    >
-      <Sparkles className="h-4 w-4" />
-    </span>
-  );
-}
-
 export function MessageBubble({ role, content, status = 'complete', streaming }: MessageBubbleProps) {
   const isUser = role === 'user';
   if (isUser) {
@@ -91,21 +78,48 @@ export function MessageBubble({ role, content, status = 'complete', streaming }:
       </div>
     );
   }
+  return <AssistantMessage content={content} status={status} streaming={streaming} />;
+}
+
+function AssistantMessage({ content, status, streaming }: Omit<MessageBubbleProps, 'role'>) {
+  const [copied, setCopied] = useState(false);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(content);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      /* clipboard indisponível: sem feedback */
+    }
+  }
+
   return (
-    <div className="flex items-start gap-3">
-      <AssistantAvatar />
-      <div
-        data-role="assistant"
-        className="text-text min-w-0 max-w-3xl flex-1 pt-1 text-sm leading-relaxed break-words"
-      >
-        <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>
-          {content}
-        </ReactMarkdown>
-        {!streaming && status === 'interrupted' ? (
-          <p className="text-text-muted mt-2 text-xs">Resposta interrompida.</p>
-        ) : null}
-        {!streaming && status === 'failed' ? (
-          <p className="text-danger mt-2 text-xs">Não foi possível concluir esta resposta.</p>
+    <div className="group flex items-start gap-3">
+      <AssistantAvatar className="mt-0.5" />
+      <div data-role="assistant" className="min-w-0 max-w-3xl flex-1">
+        <p className="text-text-muted mb-1 text-xs font-medium">Assistente</p>
+        <div className="bg-surface border-border text-text rounded-2xl rounded-tl-md border px-4 py-3 text-sm leading-relaxed break-words shadow-sm">
+          <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>
+            {content}
+          </ReactMarkdown>
+          {!streaming && status === 'interrupted' ? (
+            <p className="text-text-muted mt-2 text-xs">Resposta interrompida.</p>
+          ) : null}
+          {!streaming && status === 'failed' ? (
+            <p className="text-danger mt-2 text-xs">Não foi possível concluir esta resposta.</p>
+          ) : null}
+        </div>
+        {!streaming && content ? (
+          <button
+            type="button"
+            onClick={() => void copy()}
+            aria-label={copied ? 'Copiado' : 'Copiar resposta'}
+            className="text-text-subtle hover:text-text focus-visible:ring-focus-ring mt-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2 focus-visible:outline-none max-md:opacity-100"
+          >
+            {copied ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+            {copied ? 'Copiado' : 'Copiar'}
+          </button>
         ) : null}
       </div>
     </div>

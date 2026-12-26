@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button, Skeleton } from '@finance/ui';
-import { Sparkles } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '../../hooks/use-store';
 import { getLoginUrl } from '../../services/auth-api';
 import {
@@ -21,6 +20,8 @@ import { SuggestedPrompts } from './suggested-prompts';
 import { useChatStream } from './use-chat-stream';
 import { useConversation } from './use-conversation';
 import { useConversations, useDeleteConversation } from './use-conversations';
+import { AssistantAvatar } from './assistant-avatar';
+import { useAvatarPersistence } from './use-avatar-persistence';
 import { useDraftPersistence } from './use-draft-persistence';
 
 export interface ChatViewProps {
@@ -34,6 +35,7 @@ export interface ChatViewProps {
  */
 export function ChatView({ conversationId: routeId }: ChatViewProps) {
   useDraftPersistence();
+  useAvatarPersistence();
   const router = useRouter();
   const [session, setSession] = useState(0);
   const [activeId, setActiveId] = useState<string | null>(routeId ?? null);
@@ -173,12 +175,7 @@ function ChatPanel({ initialConversationId, onConversationCreated }: ChatPanelPr
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="border-border flex items-center gap-3 border-b px-4 py-3 md:px-5">
-        <span
-          aria-hidden="true"
-          className="bg-primary/10 text-primary flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
-        >
-          <Sparkles className="h-5 w-5" />
-        </span>
+        <AssistantAvatar className="h-9 w-9" />
         <div className="min-w-0">
           <h1 className="text-text truncate text-base leading-tight font-semibold">Assistente</h1>
           <p className="text-text-muted truncate text-xs">

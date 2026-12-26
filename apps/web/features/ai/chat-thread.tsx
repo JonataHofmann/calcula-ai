@@ -2,7 +2,8 @@
 
 import { useEffect, useRef } from 'react';
 import type { ChatMessage } from '@finance/contracts';
-import { AssistantAvatar, MessageBubble } from './message-bubble';
+import { AssistantAvatar } from './assistant-avatar';
+import { MessageBubble } from './message-bubble';
 
 export interface ChatThreadProps {
   messages: ChatMessage[];

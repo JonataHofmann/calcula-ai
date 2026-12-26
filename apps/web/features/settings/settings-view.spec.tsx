@@ -1,12 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Provider } from 'react-redux';
+import { store } from '../../store/store';
 import { SettingsView } from './settings-view';
 
 const resetDataMock = vi.hoisted(() => vi.fn());
@@ -23,9 +19,11 @@ function renderView() {
     defaultOptions: { queries: { retry: false } },
   });
   render(
-    <QueryClientProvider client={queryClient}>
-      <SettingsView />
-    </QueryClientProvider>,
+    <Provider store={store}>
+      <QueryClientProvider client={queryClient}>
+        <SettingsView />
+      </QueryClientProvider>
+    </Provider>,
   );
 }
 
@@ -62,9 +60,7 @@ describe('SettingsView reset flow', () => {
     fireEvent.click(confirmBtn);
 
     await waitFor(() => expect(resetDataMock).toHaveBeenCalledTimes(1));
-    expect(
-      await screen.findByText(/5 transação\(ões\)/i),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/5 transação\(ões\)/i)).toBeInTheDocument();
   });
 
   it('does not call the api when the word is wrong', async () => {

@@ -16,6 +16,28 @@ export interface ConversationListProps {
   onDelete: (id: string) => Promise<void>;
 }
 
+function groupLabel(iso: string, now: Date): string {
+  const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((startOfDay(now) - startOfDay(new Date(iso))) / 86_400_000);
+  if (days <= 0) return 'Hoje';
+  if (days === 1) return 'Ontem';
+  if (days <= 7) return 'Últimos 7 dias';
+  return 'Anteriores';
+}
+
+/** Mantém a ordem recebida (mais recente primeiro) e agrupa por faixa de data. */
+function groupConversations(items: ConversationSummary[]) {
+  const now = new Date();
+  const groups: { label: string; items: ConversationSummary[] }[] = [];
+  for (const item of items) {
+    const label = groupLabel(item.updatedAt, now);
+    const last = groups[groups.length - 1];
+    if (last && last.label === label) last.items.push(item);
+    else groups.push({ label, items: [item] });
+  }
+  return groups;
+}
+
 export function ConversationList({
   conversations,
   isLoading,
@@ -56,10 +78,7 @@ export function ConversationList({
         Nova conversa
       </Button>
 
-      <p className="text-text-subtle mt-2 px-2 text-[11px] font-medium tracking-wider uppercase">
-        Histórico
-      </p>
-      <nav aria-label="Conversas" className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
+      <nav aria-label="Conversas" className="mt-1 -mx-1 min-h-0 flex-1 overflow-y-auto px-1">
         {isLoading ? (
           <div className="flex flex-col gap-2" aria-busy="true">
             {[0, 1, 2].map((i) => (
@@ -71,8 +90,14 @@ export function ConversationList({
             Não foi possível carregar suas conversas.
           </p>
         ) : conversations && conversations.length > 0 ? (
-          <ul className="flex flex-col gap-1">
-            {conversations.map((conversation) => {
+          <div className="flex flex-col gap-3">
+            {groupConversations(conversations).map((group) => (
+              <section key={group.label} aria-label={group.label}>
+                <h2 className="text-text-subtle mb-1 px-2 text-[11px] font-medium tracking-wider uppercase">
+                  {group.label}
+                </h2>
+                <ul className="flex flex-col gap-0.5">
+            {group.items.map((conversation) => {
               const title = conversation.title || 'Nova conversa';
               const active = conversation.id === activeId;
               return (
@@ -100,7 +125,10 @@ export function ConversationList({
                 </li>
               );
             })}
-          </ul>
+                </ul>
+              </section>
+            ))}
+          </div>
         ) : (
           <div className="px-1 text-sm">
             <p className="text-text font-medium">Nenhuma conversa ainda</p>

@@ -1,6 +1,7 @@
 'use client';
 
-import { CreditCard, Lightbulb, PieChart, Sparkles, Wallet, type LucideIcon } from 'lucide-react';
+import { CreditCard, Lightbulb, PieChart, Wallet, type LucideIcon } from 'lucide-react';
+import { AssistantAvatar } from './assistant-avatar';
 
 interface SuggestedPrompt {
   text: string;
@@ -24,12 +25,7 @@ export interface SuggestedPromptsProps {
 export function SuggestedPrompts({ onPick, disabled }: SuggestedPromptsProps) {
   return (
     <div className="mx-auto flex max-w-2xl flex-col items-center gap-6 px-4 py-10 text-center">
-      <span
-        aria-hidden="true"
-        className="bg-primary/10 text-primary flex h-14 w-14 items-center justify-center rounded-2xl"
-      >
-        <Sparkles className="h-7 w-7" />
-      </span>
+      <AssistantAvatar className="h-14 w-14" />
       <div className="space-y-1">
         <h2 className="text-text text-xl font-semibold">Como posso ajudar com suas finanças?</h2>
         <p className="text-text-muted text-sm">
