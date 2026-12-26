@@ -34,11 +34,11 @@ description: "Task list for Assistente Financeiro Familiar (Chat com IA)"
 
 **Purpose**: Dependências e scripts do workspace.
 
-- [ ] T001 [P] Adicionar `typeorm` e `pg` (dependencies) e `@types/pg` (dev) em `services/ai-ms/package.json`, mais scripts `migration:run` / `migration:revert` (mesmo padrão de `services/bff/package.json`) e `test:security` (`jest --testPathPattern security`)
-- [ ] T002 [P] Adicionar `react-markdown` e `remark-gfm` em `apps/web/package.json`
-- [ ] T003 [P] Documentar em `services/ai-ms/.env.example` apenas as variáveis **novas** (`AI_CHAT_MODEL`, `DATABASE_URL`, `API_URL`, `CHAT_RATE_LIMIT_MAX`, `CHAT_RATE_LIMIT_WINDOW_SEC`) — `AI_ROUTER_URL/API_KEY` já existem (9Router em uso pela importação de fatura; **não** usar `AI_ASSISTANT_MODEL`, reservada ao 009-whatsapp) — e conferir `AI_MS_URL` em `services/bff/.env.example`
-- [ ] T004 Rodar `pnpm install` e confirmar que `@finance/ai-ms` e `@finance/web` resolvem as novas deps
-- [ ] T005 Confirmar a ordem de merge: a feature `009-whatsapp-integration` entra na `main` **antes** desta (ou rebasear `feature/financial-assistent` sobre ela) para reaproveitar `TransactionsService.summarize`, `toCents/fromCents` e evitar colisão de `modules/assistant`; registrar o resultado em `specs/010-family-finance-ai-chat/checklists/validation.md`
+- [X] T001 [P] Adicionar `typeorm` e `pg` (dependencies) e `@types/pg` (dev) em `services/ai-ms/package.json`, mais scripts `migration:run` / `migration:revert` (mesmo padrão de `services/bff/package.json`) e `test:security` (`jest --testPathPattern security`)
+- [X] T002 [P] Adicionar `react-markdown` e `remark-gfm` em `apps/web/package.json`
+- [X] T003 [P] Documentar em `services/ai-ms/.env.example` apenas as variáveis **novas** (`AI_CHAT_MODEL`, `DATABASE_URL`, `API_URL`, `CHAT_RATE_LIMIT_MAX`, `CHAT_RATE_LIMIT_WINDOW_SEC`) — `AI_ROUTER_URL/API_KEY` já existem (9Router em uso pela importação de fatura; **não** usar `AI_ASSISTANT_MODEL`, reservada ao 009-whatsapp) — e conferir `AI_MS_URL` em `services/bff/.env.example`
+- [X] T004 Rodar `pnpm install` e confirmar que `@finance/ai-ms` e `@finance/web` resolvem as novas deps
+- [X] T005 Confirmar a ordem de merge: a feature `009-whatsapp-integration` entra na `main` **antes** desta (ou rebasear `feature/financial-assistent` sobre ela) para reaproveitar `TransactionsService.summarize`, `toCents/fromCents` e evitar colisão de `modules/assistant`; registrar o resultado em `specs/010-family-finance-ai-chat/checklists/validation.md`
 - [ ] T006 [P] **Spike do gateway** (com o 9Router local no ar em `AI_ROUTER_URL`): script descartável `services/ai-ms/scripts/spike-router-tools.mjs` com 1 chamada com `tools` (`tool_calls` esperado) e 1 com `stream:true` (SSE `data:`/`[DONE]`) usando `AI_CHAT_MODEL`; registrar o resultado em `research.md` (R2) e decidir nativo vs. fallback JSON-em-texto **antes** de T017
 
 ---
@@ -51,40 +51,40 @@ description: "Task list for Assistente Financeiro Familiar (Chat com IA)"
 
 ### Contratos compartilhados
 
-- [ ] T007 Criar `packages/contracts/src/chat/chat.ts` com `MESSAGE_MAX_CHARS`, `sendMessageInputSchema`, `conversationSummarySchema`, `chatMessageSchema`, `conversationDetailSchema`, `chatErrorCodeSchema`, `chatStreamEventSchema` e tipos inferidos, conforme `contracts/chat.contracts.md`
-- [ ] T008 [P] Criar `packages/contracts/src/transactions/summary.ts` (`summaryQuerySchema`, `summaryResponseSchema` — money como `moneyAmountSchema`, `share` string com 1 casa) conforme `contracts/http-endpoints.md` §3
-- [ ] T009 [P] Criar `packages/contracts/src/cards/overview.ts` (`cardsOverviewQuerySchema`, `cardsOverviewResponseSchema`) conforme `contracts/http-endpoints.md`
-- [ ] T010 [P] Criar `packages/contracts/src/accounts/overview.ts` (`accountsOverviewQuerySchema`, `accountsOverviewResponseSchema`) conforme `contracts/http-endpoints.md`
-- [ ] T011 Exportar os novos módulos em `packages/contracts/src/index.ts` e rodar `pnpm --filter @finance/contracts build`
-- [ ] T012 [P] Teste de contrato em `packages/contracts/src/chat/chat.spec.ts`: `sendMessageInputSchema` rejeita vazio/>4000/clientMessageId inválido; `chatStreamEventSchema` valida cada variante; nenhum schema expõe `userId`
+- [X] T007 Criar `packages/contracts/src/chat/chat.ts` com `MESSAGE_MAX_CHARS`, `sendMessageInputSchema`, `conversationSummarySchema`, `chatMessageSchema`, `conversationDetailSchema`, `chatErrorCodeSchema`, `chatStreamEventSchema` e tipos inferidos, conforme `contracts/chat.contracts.md`
+- [X] T008 [P] Criar `packages/contracts/src/transactions/summary.ts` (`summaryQuerySchema`, `summaryResponseSchema` — money como `moneyAmountSchema`, `share` string com 1 casa) conforme `contracts/http-endpoints.md` §3
+- [X] T009 [P] Criar `packages/contracts/src/cards/overview.ts` (`cardsOverviewQuerySchema`, `cardsOverviewResponseSchema`) conforme `contracts/http-endpoints.md`
+- [X] T010 [P] Criar `packages/contracts/src/accounts/overview.ts` (`accountsOverviewQuerySchema`, `accountsOverviewResponseSchema`) conforme `contracts/http-endpoints.md`
+- [X] T011 Exportar os novos módulos em `packages/contracts/src/index.ts` e rodar `pnpm --filter @finance/contracts build`
+- [X] T012 [P] Teste de contrato em `packages/contracts/src/chat/chat.spec.ts`: `sendMessageInputSchema` rejeita vazio/>4000/clientMessageId inválido; `chatStreamEventSchema` valida cada variante; nenhum schema expõe `userId`
 
 ### Persistência de conversas (ai-ms, schema `ai`)
 
-- [ ] T013 [P] Criar entidades TypeORM `ConversationEntity` e `MessageEntity` (enums role/status, `tools_used` jsonb, UNIQUE `(conversation_id, client_message_id)`, cascade) em `services/ai-ms/src/database/entities/conversation.entity.ts` e `services/ai-ms/src/database/entities/message.entity.ts` conforme `data-model.md`
-- [ ] T014 Criar `services/ai-ms/src/database/data-source.ts` (`type: 'postgres'`, `url: DATABASE_URL`, `schema: 'ai'`, `synchronize: false`, entidades e `migrations`) espelhando `services/bff/src/database/data-source.ts`
-- [ ] T015 Criar migration `services/ai-ms/src/database/migrations/<ts>-create-chat-tables.ts` (`CREATE SCHEMA IF NOT EXISTS "ai"`, tabelas, enums, índices `(user_id, updated_at DESC)` e `(conversation_id, created_at)`; `down` remove tudo)
+- [X] T013 [P] Criar entidades TypeORM `ConversationEntity` e `MessageEntity` (enums role/status, `tools_used` jsonb, UNIQUE `(conversation_id, client_message_id)`, cascade) em `services/ai-ms/src/database/entities/conversation.entity.ts` e `services/ai-ms/src/database/entities/message.entity.ts` conforme `data-model.md`
+- [X] T014 Criar `services/ai-ms/src/database/data-source.ts` (`type: 'postgres'`, `url: DATABASE_URL`, `schema: 'ai'`, `synchronize: false`, entidades e `migrations`) espelhando `services/bff/src/database/data-source.ts`
+- [X] T015 Criar migration `services/ai-ms/src/database/migrations/<ts>-create-chat-tables.ts` (`CREATE SCHEMA IF NOT EXISTS "ai"`, tabelas, enums, índices `(user_id, updated_at DESC)` e `(conversation_id, created_at)`; `down` remove tudo)
 - [ ] T016 Registrar `TypeOrmModule.forRoot` (usando o mesmo data-source) em `services/ai-ms/src/app.module.ts` e rodar `pnpm --filter @finance/ai-ms migration:run` contra o Postgres local
 
 ### Provider com streaming e tool calling
 
-- [ ] T017 [P] Estender `services/ai-ms/src/common/ai-provider.ts` com `AIToolSpec`, `AIChatMessage` (roles `system|user|assistant|tool`, `tool_calls`/`tool_call_id`), `AIChatInput` (`signal`, `tools`, `maxTokens`, `temperature`), `AIChatEvent` (`text_delta | tool_call | usage | done`) e o método `chat(input): AsyncIterable<AIChatEvent>` — mantendo `generate()`/`stream()` legados compatíveis
-- [ ] T018 [P] Escrever `services/ai-ms/src/providers/router-ai.provider.chat.spec.ts` (fetch mockado com corpo SSE): parse de `data:`/`[DONE]`, acúmulo de `tool_calls` fragmentados, `usage`, abort via `AbortSignal`, timeout por inatividade, erro HTTP → exceção com mensagem sem corpo sensível
-- [ ] T019 Implementar `RouterAiProvider.chat()` em `services/ai-ms/src/providers/router-ai.provider.ts` (reaproveita URL/chave/timeout/métricas do `generate()` existente; `stream: true`, `tools`, `stream_options.include_usage`, leitura incremental do `ReadableStream`, log somente de `AIUsageMetrics`); fazer os testes de T018 passarem; se o spike (T006) concluir que o modelo não suporta `tools`, implementar o **fallback JSON-em-texto** (research R2) mantendo a mesma interface `chat()`
-- [ ] T020 [P] Criar `FakeAIProvider` reutilizável (roteiro de eventos por chamada) em `services/ai-ms/src/modules/chat/__testing__/fake-ai-provider.ts`
+- [X] T017 [P] Estender `services/ai-ms/src/common/ai-provider.ts` com `AIToolSpec`, `AIChatMessage` (roles `system|user|assistant|tool`, `tool_calls`/`tool_call_id`), `AIChatInput` (`signal`, `tools`, `maxTokens`, `temperature`), `AIChatEvent` (`text_delta | tool_call | usage | done`) e o método `chat(input): AsyncIterable<AIChatEvent>` — mantendo `generate()`/`stream()` legados compatíveis
+- [X] T018 [P] Escrever `services/ai-ms/src/providers/router-ai.provider.chat.spec.ts` (fetch mockado com corpo SSE): parse de `data:`/`[DONE]`, acúmulo de `tool_calls` fragmentados, `usage`, abort via `AbortSignal`, timeout por inatividade, erro HTTP → exceção com mensagem sem corpo sensível
+- [X] T019 Implementar `RouterAiProvider.chat()` em `services/ai-ms/src/providers/router-ai.provider.ts` (reaproveita URL/chave/timeout/métricas do `generate()` existente; `stream: true`, `tools`, `stream_options.include_usage`, leitura incremental do `ReadableStream`, log somente de `AIUsageMetrics`); fazer os testes de T018 passarem; se o spike (T006) concluir que o modelo não suporta `tools`, implementar o **fallback JSON-em-texto** (research R2) mantendo a mesma interface `chat()`
+- [X] T020 [P] Criar `FakeAIProvider` reutilizável (roteiro de eventos por chamada) em `services/ai-ms/src/modules/chat/__testing__/fake-ai-provider.ts`
 
 ### Cliente do api e framework de tools
 
-- [ ] T021 [P] Escrever `services/ai-ms/src/modules/chat/tools/finance-api.client.spec.ts`: repassa `Authorization: Bearer`, propaga `AbortSignal`, 401 → erro `UNAUTHENTICATED`, rede/5xx → `DATA_UNAVAILABLE`, nunca loga corpo/URL com query sensível
-- [ ] T022 Implementar `services/ai-ms/src/modules/chat/tools/finance-api.client.ts` (`get<T>(path, {bearer, signal, query})`, base `API_URL`, `outgoingTraceHeaders()`)
-- [ ] T023 [P] Escrever `services/ai-ms/src/modules/chat/tools/tool-framework.spec.ts`: `sanitizeText` trunca em 80 chars e remove chars de controle; registry rejeita tool desconhecida; args inválidos (Zod) → `{ok:false,code:'VALIDATION'}`; schema de nenhuma tool contém `userId`
-- [ ] T024 Implementar `services/ai-ms/src/modules/chat/tools/tool.types.ts` (`ChatTool`, `ToolContext {user, bearer, signal}`, `ToolResult`), `tools/sanitize.ts` e `tools/tool-registry.ts` (registra tools, gera `AIToolSpec[]` a partir dos Zod schemas, executa com validação e teto de 8 calls/turno)
-- [ ] T025 [P] Criar util de dinheiro em `services/ai-ms/src/modules/chat/tools/money.ts` + `money.spec.ts` (parse/format de string decimal ↔ centavos `bigint`, soma, divisão, percentual com 1 casa, sem `Number`/float)
+- [X] T021 [P] Escrever `services/ai-ms/src/modules/chat/tools/finance-api.client.spec.ts`: repassa `Authorization: Bearer`, propaga `AbortSignal`, 401 → erro `UNAUTHENTICATED`, rede/5xx → `DATA_UNAVAILABLE`, nunca loga corpo/URL com query sensível
+- [X] T022 Implementar `services/ai-ms/src/modules/chat/tools/finance-api.client.ts` (`get<T>(path, {bearer, signal, query})`, base `API_URL`, `outgoingTraceHeaders()`)
+- [X] T023 [P] Escrever `services/ai-ms/src/modules/chat/tools/tool-framework.spec.ts`: `sanitizeText` trunca em 80 chars e remove chars de controle; registry rejeita tool desconhecida; args inválidos (Zod) → `{ok:false,code:'VALIDATION'}`; schema de nenhuma tool contém `userId`
+- [X] T024 Implementar `services/ai-ms/src/modules/chat/tools/tool.types.ts` (`ChatTool`, `ToolContext {user, bearer, signal}`, `ToolResult`), `tools/sanitize.ts` e `tools/tool-registry.ts` (registra tools, gera `AIToolSpec[]` a partir dos Zod schemas, executa com validação e teto de 8 calls/turno)
+- [X] T025 [P] Criar util de dinheiro em `services/ai-ms/src/modules/chat/tools/money.ts` + `money.spec.ts` (parse/format de string decimal ↔ centavos `bigint`, soma, divisão, percentual com 1 casa, sem `Number`/float)
 
 ### Rate limit e SSE
 
-- [ ] T026 [P] Escrever `services/ai-ms/src/modules/chat/rate-limit/rate-limit.service.spec.ts`: janela deslizante por `userId`, 1 turno concorrente, limites por env, retorna `retryAfterSeconds`, isolamento entre usuários
-- [ ] T027 Implementar `services/ai-ms/src/modules/chat/rate-limit/rate-limit.service.ts` (padrão 20 msgs/5 min; `acquireTurn(userId)`/`releaseTurn`)
-- [ ] T028 [P] Criar helper SSE em `services/ai-ms/src/modules/chat/sse.ts` (`startSse(res)` com cabeçalhos de `contracts/http-endpoints.md`, `writeEvent(res, ChatStreamEvent)`, heartbeat `: ping` a cada 15 s, `endSse`) + `sse.spec.ts`
+- [X] T026 [P] Escrever `services/ai-ms/src/modules/chat/rate-limit/rate-limit.service.spec.ts`: janela deslizante por `userId`, 1 turno concorrente, limites por env, retorna `retryAfterSeconds`, isolamento entre usuários
+- [X] T027 Implementar `services/ai-ms/src/modules/chat/rate-limit/rate-limit.service.ts` (padrão 20 msgs/5 min; `acquireTurn(userId)`/`releaseTurn`)
+- [X] T028 [P] Criar helper SSE em `services/ai-ms/src/modules/chat/sse.ts` (`startSse(res)` com cabeçalhos de `contracts/http-endpoints.md`, `writeEvent(res, ChatStreamEvent)`, heartbeat `: ping` a cada 15 s, `endSse`) + `sse.spec.ts`
 
 **Checkpoint**: contratos, DB, provider streaming, cliente do api, tools base, rate limit e SSE prontos — histórias podem iniciar.
 
