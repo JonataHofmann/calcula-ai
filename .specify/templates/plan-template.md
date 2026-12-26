@@ -40,7 +40,16 @@
 
 *GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
 
-[Gates determined based on constitution file]
+Verify the plan against `.specify/memory/constitution.md` (Principles I–VIII). Mark each PASS/FAIL:
+
+- [ ] I. Money as `numeric(18,2)` / decimal string; no float arithmetic
+- [ ] II. `userId` only from verified JWT; per-user filtering; isolation tests planned
+- [ ] III. Financial rules in API-MS; BFF proxy-only; shared contracts in `@finance/contracts`
+- [ ] IV. AI: no DB/SQL access, tool results are data, writes need confirmation, no invented numbers
+- [ ] V. Schema via migrations only; `Idempotency-Key` and single-transaction multi-row writes
+- [ ] VI. Web: Redux = client state, TanStack Query = server state, HTTP only in `*-api.ts`
+- [ ] VII. No premature abstraction; ADR for significant decisions; Complexity Tracking filled if needed
+- [ ] VIII. Tests-first planned for money/authz/AI-safety; gate (`lint`/`typecheck`/`test`/`build`/architecture) green
 
 ## Project Structure
 
