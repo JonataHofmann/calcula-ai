@@ -1,4 +1,4 @@
-import type { ZodType } from 'zod';
+import type { ZodType, ZodTypeDef } from 'zod';
 import type { AuthenticatedUser } from '@finance/contracts';
 
 /** Contexto de execução: identidade vem SEMPRE do JWT; nenhuma tool recebe userId do modelo. */
@@ -27,6 +27,7 @@ export interface ChatTool<I = unknown> {
   name: string;
   /** Linguagem natural: o modelo escolhe a tool por esta descrição. */
   description: string;
-  input: ZodType<I>;
+  /** Entrada pode ter defaults (tipo de entrada ≠ de saída), por isso o 3º parâmetro `unknown`. */
+  input: ZodType<I, ZodTypeDef, unknown>;
   execute(input: I, ctx: ToolContext): Promise<unknown>;
 }

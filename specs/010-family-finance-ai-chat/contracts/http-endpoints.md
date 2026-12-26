@@ -46,15 +46,18 @@ Resposta:
   "truncated": false
 }
 ```
-`share` = percentual (string, 1 casa) sobre o total do tipo filtrado. Reusa `find` + `toCents/fromCents` (mesmos números da tela de transações do mês).
+`share` = percentual (string, 1 casa) sobre o total do tipo filtrado. Reusa `find` + `toCents/fromCents` (mesmos números da listagem por vencimento). Implementado: `type` omitido agrupa despesas; `totals` cobrem receita e despesa sob os filtros de categoria/conta/cartão; linhas sem a dimensão (ex.: cartão em `groupBy=account`) ficam fora dos grupos mas dentro dos totais e do denominador de `share`; a resposta inclui `groupBy`. Como `list`, materializa ocorrências fixas da janela. A reconciliar com `summarize` da 009 no merge.
 
 ### `GET /cards/overview`
-Query: `month` (YYYY-MM, default mês corrente).
+Query: `month` (YYYY-MM, default mês corrente) = mês de vencimento da fatura. `openInvoice.total` = todas as linhas do cartão vencendo no mês (pagas e pendentes; estornos subtraem); `limitUsed` = soma das linhas pendentes do cartão em qualquer mês; `limitAvailable` = `limit − limitUsed` (pode ser negativo); `upcomingInstallments` = parcelas pendentes do mês e dos 6 meses seguintes (zeros incluídos). Resposta: `{ cards: [...] }`.
 Resposta por cartão: `{ id, name, lastDigits, limit, openInvoice: { month, total, dueDate, closingDate }, limitUsed, limitAvailable, upcomingInstallments: { monthTotal, nextMonthsTotal[] } }` — ciclo via `billing-cycle.ts`.
 
 ### `GET /accounts/overview`
 Query: `asOf` (ISO date, default hoje).
-Resposta por conta: `{ id, name, bank, position, pendingIncomeThisMonth, pendingExpenseThisMonth }`. **A definição de `position` é fixada na tarefa de pré-requisito** (ler a regra hoje implementada em `apps/web/features/dashboard/dashboard-data.ts`/`balance` e portá-la para o `api` sem divergir; confirmar se existe saldo inicial). Até lá o contrato fica como proposta.
+Resposta: `{ accounts: [{ id, name, bankId, position, pendingIncomeThisMonth, pendingExpenseThisMonth }] }` (ordem de criação).
+
+**Definição de `position` (fixada, T040):** caixa efetivamente movimentado até `asOf` = soma, em centavos inteiros, dos valores com sinal (receita +, despesa −) das transações **pagas** da conta (`accountId`) cuja data efetiva (`effectiveDate`, fallback `dueDate`) é ≤ `asOf`, usando `effectiveAmount ?? amount`. Não há saldo inicial: `accounts` não possui coluna de saldo/abertura (o dashboard atual também não — `apps/web/features/dashboard` é dado mockado e o único "balanço" real é `sum(income) − sum(expense)` de `amount` por período em `dashboard-view.tsx`). `position` é a forma acumulada dessa regra restrita a linhas liquidadas; coincide numericamente com ela quando todas as linhas estão pagas (coberto em `accounts-overview.service.spec.ts`). Linhas de cartão (sem `accountId`) e transações pendentes **não** entram. O saldo sincronizado do Pluggy (`bank-connections`) é outro conceito e não é usado.
+`pendingIncomeThisMonth` / `pendingExpenseThisMonth` = soma das transações **pendentes** da conta com vencimento no mês UTC de `asOf` (por tipo). Dinheiro como string decimal.
 
 ### Rotas existentes reutilizadas
 - `GET /transactions` (filtros `dueFrom/dueTo/search/type/categoryId/accountId/creditCardId/sort/order`) — tool `list_transactions` aplica teto de 50 linhas.

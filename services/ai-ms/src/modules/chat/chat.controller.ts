@@ -1,0 +1,87 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  HttpException,
+  Logger,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Req,
+  Res,
+} from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { sendMessageInputSchema, type AuthenticatedUser, type ConversationDetail, type ConversationSummary } from '@finance/contracts';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { ChatService } from './chat.service';
+import { endSse, startHeartbeat, startSse, writeEvent } from './sse';
+
+/**
+ * Chat do assistente financeiro. `userId` vem SOMENTE do JWT (guard global). O corpo das
+ * mensagens e as respostas NUNCA são logados — apenas método/rota.
+ */
+@Controller('chat')
+export class ChatController {
+  private readonly logger = new Logger(ChatController.name);
+
+  constructor(private readonly chat: ChatService) {}
+
+  @Post('conversations')
+  create(@CurrentUser() user: AuthenticatedUser): Promise<ConversationSummary> {
+    this.logger.log('POST /chat/conversations');
+    return this.chat.createConversation(user);
+  }
+
+  @Get('conversations/:id')
+  get(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<ConversationDetail> {
+    this.logger.log('GET /chat/conversations/:id');
+    return this.chat.getConversation(user, id);
+  }
+
+  @Post('conversations/:id/messages')
+  async send(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+    @Res() res: Response,
+  ): Promise<void> {
+    const parsed = sendMessageInputSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        code: 'VALIDATION',
+        message: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
+      });
+    }
+    this.logger.log('POST /chat/conversations/:id/messages');
+
+    let prepared;
+    try {
+      prepared = await this.chat.prepareTurn(user, id, parsed.data);
+    } catch (error) {
+      const retry = error instanceof HttpException ? (error.getResponse() as { retryAfterSeconds?: number }) : undefined;
+      if (retry?.retryAfterSeconds) res.setHeader('Retry-After', String(retry.retryAfterSeconds));
+      throw error;
+    }
+
+    // Cliente desconectou/parou → aborta o agente (e a chamada ao modelo); a resposta parcial é salva.
+    const abort = new AbortController();
+    res.on('close', () => {
+      if (!res.writableFinished) abort.abort();
+    });
+
+    startSse(res);
+    const stopHeartbeat = startHeartbeat(res);
+    try {
+      const bearer = (req.headers.authorization ?? '').replace(/^Bearer\s+/i, '');
+      await this.chat.executeTurn(prepared, user, bearer, abort.signal, (e) => writeEvent(res, e));
+    } finally {
+      stopHeartbeat();
+      endSse(res);
+    }
+  }
+}

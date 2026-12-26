@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from './common/auth.module';
 import { HealthModule } from './modules/health/health.module';
+import { ChatModule } from './modules/chat/chat.module';
 import { InvoiceImportModule } from './modules/invoice-import/invoice-import.module';
 import { ConversationEntity } from './database/entities/conversation.entity';
 import { MessageEntity } from './database/entities/message.entity';
@@ -23,6 +24,7 @@ import { MessageEntity } from './database/entities/message.entity';
     AuthModule,
     HealthModule,
     InvoiceImportModule,
+    ChatModule,
   ],
 })
 export class AppModule {}
