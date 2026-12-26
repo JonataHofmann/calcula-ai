@@ -46,3 +46,12 @@ Gate **não** está 100% verde por falhas anteriores à feature (confirmadas sem
 
 ### Risco a confirmar no primeiro boot do ai-ms
 TypeORM cria a tabela `migrations` dentro do schema `ai` antes da migration que cria o schema (mesmo padrão já usado por `bff` e `banking-ms`). Se falhar num banco vazio: `CREATE SCHEMA IF NOT EXISTS ai;` em `docker/postgres/init.sql` ou bootstrap do schema no `app.module`.
+
+## Decisões do responsável (2026-12-26) — todas "manter como está"
+
+| # | Decisão | Escolha | Risco aceito |
+|---|---|---|---|
+| 1 | `position` da conta | Manter (pagas até `asOf`, sem saldo inicial; texto da tool segue "saldo") | Sem saldo inicial o valor pode divergir do saldo real do banco; o assistente pode chamá-lo de "saldo" |
+| 2 | `ensureFixedOccurrences` em `/transactions/summary` | Manter (materializa fixas até 24 meses) | Rota "de leitura" cria linhas derivadas idempotentes |
+| 3 | Boot do ai-ms (schema `ai` x tabela `migrations`) | Manter sem alteração | Pode falhar no 1º boot em banco vazio; confirmar ao rodar `migration:run` |
+| 4 | Merge com 009-whatsapp | Manter as duas implementações (`getSummary` e `summarize`) | Agregação duplicada; reconciliar quando as duas branches se encontrarem |
