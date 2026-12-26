@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import {
   chatErrorCodeSchema,
   chatStreamEventSchema,
@@ -31,6 +32,15 @@ export class ChatApiError extends Error {
 export async function createConversation(): Promise<ConversationSummary> {
   const data = await apiFetch<unknown>('/chat/conversations', { method: 'POST' });
   return conversationSummarySchema.parse(data);
+}
+
+export async function listConversations(): Promise<ConversationSummary[]> {
+  const data = await apiFetch<unknown>('/chat/conversations');
+  return z.array(conversationSummarySchema).parse(data);
+}
+
+export async function deleteConversation(id: string): Promise<void> {
+  await apiFetch<void>(`/chat/conversations/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
 export async function getConversation(id: string): Promise<ConversationDetail> {

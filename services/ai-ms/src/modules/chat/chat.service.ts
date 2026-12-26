@@ -41,6 +41,15 @@ export class ChatService {
     return this.conversations.create(user.id);
   }
 
+  listConversations(user: AuthenticatedUser): Promise<ConversationSummary[]> {
+    return this.conversations.list(user.id);
+  }
+
+  async deleteConversation(user: AuthenticatedUser, id: string): Promise<void> {
+    const deleted = await this.conversations.deleteForUser(user.id, id);
+    if (!deleted) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Conversa não encontrada' });
+  }
+
   async getConversation(user: AuthenticatedUser, id: string): Promise<ConversationDetail> {
     const detail = await this.conversations.getDetail(user.id, id);
     if (!detail) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Conversa não encontrada' });

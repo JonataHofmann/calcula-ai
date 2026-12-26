@@ -42,3 +42,19 @@ describe('money (cents bigint, never float)', () => {
     expect(allocateProportionally(100n, [0n, 0n])).toEqual([0n, 0n]);
   });
 });
+
+import { ceilDiv, scaleByPermille } from './money';
+
+describe('scaleByPermille / ceilDiv', () => {
+  it('scales cents by a per-mille factor with round-half-up', () => {
+    expect(scaleByPermille(10000n, 150)).toBe(1500n); // 15%
+    expect(scaleByPermille(333n, 500)).toBe(167n); // 50% of 3.33 = 1.665 → 1.67
+    expect(scaleByPermille(0n, 150)).toBe(0n);
+    expect(() => scaleByPermille(100n, 1.5)).toThrow();
+  });
+  it('ceilDiv rounds up', () => {
+    expect(ceilDiv(10000n, 3n)).toBe(3334n);
+    expect(ceilDiv(9n, 3n)).toBe(3n);
+    expect(() => ceilDiv(1n, 0n)).toThrow();
+  });
+});

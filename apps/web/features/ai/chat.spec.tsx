@@ -13,7 +13,10 @@ const api = vi.hoisted(() => ({
   createConversation: vi.fn(),
   getConversation: vi.fn(),
   streamMessage: vi.fn(),
+  listConversations: vi.fn(),
+  deleteConversation: vi.fn(),
 }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
 
 vi.mock('./chat-api', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -104,6 +107,7 @@ beforeEach(() => {
     updatedAt: '2026-12-01T00:00:00.000Z',
   });
   api.getConversation.mockResolvedValue(detail());
+  api.listConversations.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -231,6 +235,28 @@ describe('ChatView', () => {
     expect(second.clientMessageId).toBe(first.clientMessageId);
     expect(second.content).toBe('Minha pergunta');
     expect(api.createConversation).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['get_forecast', /consultando compromissos futuros/],
+    ['compare_periods', /comparando períodos/],
+    ['simulate_plan', /montando seu plano/],
+    ['unknown_tool', /consultando seus dados/],
+  ])('shows a friendly status label for %s', async (tool, label) => {
+    const s = controlledStream();
+    api.streamMessage.mockImplementation(s.gen);
+    setup();
+
+    type('pergunta');
+    fireEvent.click(screen.getByRole('button', { name: /Enviar/ }));
+    act(() => s.push(START));
+    act(() => s.push({ type: 'tool_status', tool, status: 'start' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(label));
+    act(() => {
+      s.push(END);
+      s.close();
+    });
+    await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
   });
 
   it('shows the wait time for rate limiting (pre-stream error)', async () => {

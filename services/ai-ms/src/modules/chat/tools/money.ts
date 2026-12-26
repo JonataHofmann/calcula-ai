@@ -81,3 +81,19 @@ export function allocateProportionally(total: bigint, weights: bigint[]): bigint
   }
   return raw;
 }
+
+/** `cents * tenths/1000` (tenths = percentual × 10, ex.: 15,5% → 155), arredondado ao centavo mais próximo. */
+export function scaleByPermille(cents: bigint, permille: number): bigint {
+  if (!Number.isInteger(permille)) throw new Error('permille deve ser inteiro');
+  const num = cents * BigInt(permille);
+  const neg = num < 0n;
+  const abs = neg ? -num : num;
+  const q = (2n * abs + 1000n) / 2000n;
+  return neg ? -q : q;
+}
+
+/** Divisão inteira com arredondamento para CIMA (valores não negativos). */
+export function ceilDiv(num: bigint, den: bigint): bigint {
+  if (den <= 0n) throw new Error('den deve ser positivo');
+  return (num + den - 1n) / den;
+}

@@ -7,6 +7,8 @@ type Row = Record<string, unknown>;
 export class InMemoryRepo<T extends Row> {
   rows: T[] = [];
   private tick = 0;
+  /** Simula ON DELETE CASCADE: chamado com as linhas removidas. */
+  onDelete?: (removed: T[]) => void;
 
   create(partial: Partial<T>): T {
     return { ...partial } as T;
@@ -42,8 +44,11 @@ export class InMemoryRepo<T extends Row> {
     return idx >= 0 ? (this.rows[idx] as T) : withDates;
   }
 
-  async delete(where: Partial<T>): Promise<void> {
+  async delete(where: Partial<T>): Promise<{ affected: number }> {
+    const removed = this.rows.filter((r) => this.matches(r, where));
     this.rows = this.rows.filter((r) => !this.matches(r, where));
+    if (removed.length) this.onDelete?.(removed);
+    return { affected: removed.length };
   }
 
   async update(where: Partial<T>, patch: Partial<T>): Promise<void> {

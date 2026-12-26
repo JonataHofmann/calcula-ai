@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { PageHeader, Button } from '@finance/ui';
+import { useRouter } from 'next/navigation';
+import { PageHeader, Button, Skeleton } from '@finance/ui';
 import { useAppDispatch, useAppSelector } from '../../hooks/use-store';
 import { getLoginUrl } from '../../services/auth-api';
 import {
@@ -10,24 +11,114 @@ import {
   selectDraft,
   setDraft,
 } from '../../store/chat-draft-slice';
+import { ApiError } from '../../services/api-client';
 import { createConversation } from './chat-api';
+import { ConversationList } from './conversation-list';
 import { ChatThread } from './chat-thread';
 import { Composer } from './composer';
 import { SuggestedPrompts } from './suggested-prompts';
 import { useChatStream } from './use-chat-stream';
 import { useConversation } from './use-conversation';
+import { useConversations, useDeleteConversation } from './use-conversations';
 import { useDraftPersistence } from './use-draft-persistence';
 
-export function ChatView() {
+export interface ChatViewProps {
+  /** Conversa aberta pela rota /assistente/[id]; sem id = nova conversa. */
+  conversationId?: string;
+}
+
+/**
+ * Layout (lista + conversa). O painel da conversa é remontado ao iniciar "Nova conversa" ou ao
+ * trocar de rota, o que zera o stream, o id e qualquer contexto herdado (FR-004).
+ */
+export function ChatView({ conversationId: routeId }: ChatViewProps) {
   useDraftPersistence();
+  const router = useRouter();
+  const [session, setSession] = useState(0);
+  const [activeId, setActiveId] = useState<string | null>(routeId ?? null);
+  const [listOpen, setListOpen] = useState(false);
+  // Após "Nova conversa" a rota ainda pode apontar para a conversa antiga até o push concluir.
+  const [suppressedRouteId, setSuppressedRouteId] = useState<string | null>(null);
+  useEffect(() => setSuppressedRouteId(null), [routeId]);
+  const panelConversationId = routeId && routeId !== suppressedRouteId ? routeId : null;
+  const conversations = useConversations();
+  const deleteConversation = useDeleteConversation();
+
+  const startNew = useCallback(() => {
+    setListOpen(false);
+    setActiveId(null);
+    setSuppressedRouteId(routeId ?? null);
+    setSession((n) => n + 1);
+    router.push('/assistente');
+  }, [router, routeId]);
+
+  const open = useCallback(
+    (id: string) => {
+      setListOpen(false);
+      if (id !== activeId) router.push(`/assistente/${id}`);
+    },
+    [router, activeId],
+  );
+
+  const remove = useCallback(
+    async (id: string) => {
+      await deleteConversation.mutateAsync(id);
+      if (id === activeId) startNew();
+    },
+    [deleteConversation, activeId, startNew],
+  );
+
+  return (
+    <div className="mx-auto flex h-[calc(100vh-9rem)] max-w-5xl gap-4">
+      <aside
+        aria-label="Histórico de conversas"
+        className={`${listOpen ? 'flex' : 'hidden md:flex'} w-full min-h-0 flex-col md:w-64 md:shrink-0`}
+      >
+        <ConversationList
+          conversations={conversations.data}
+          isLoading={conversations.isLoading}
+          isError={conversations.isError}
+          activeId={activeId}
+          onNew={startNew}
+          onSelect={open}
+          onDelete={remove}
+        />
+      </aside>
+      <div className={`${listOpen ? 'hidden md:flex' : 'flex'} min-h-0 min-w-0 flex-1 flex-col`}>
+        <Button
+          variant="secondary"
+          size="sm"
+          className="mb-2 self-start md:hidden"
+          onClick={() => setListOpen(true)}
+        >
+          Conversas
+        </Button>
+        <ChatPanel
+          key={`${routeId ?? 'new'}-${session}`}
+          initialConversationId={panelConversationId}
+          onConversationCreated={setActiveId}
+        />
+      </div>
+    </div>
+  );
+}
+
+interface ChatPanelProps {
+  initialConversationId: string | null;
+  onConversationCreated: (id: string) => void;
+}
+
+function ChatPanel({ initialConversationId, onConversationCreated }: ChatPanelProps) {
   const dispatch = useAppDispatch();
-  const [conversationId, setConversationId] = useState<string | null>(null);
-  const idRef = useRef<string | null>(null);
+  const [conversationId, setConversationId] = useState<string | null>(initialConversationId);
+  const idRef = useRef<string | null>(initialConversationId);
   const draftKey = conversationId ?? NEW_CONVERSATION_DRAFT_KEY;
   const draft = useAppSelector((state) => selectDraft(state, draftKey));
   const draftRef = useRef(draft);
   draftRef.current = draft;
-  const { data: conversation } = useConversation(conversationId);
+  const { data: conversation, isLoading: loadingHistory, error: historyError } =
+    useConversation(conversationId);
+  const notFound = historyError instanceof ApiError && historyError.status === 404;
 
   const resolveConversationId = useCallback(async () => {
     if (idRef.current) return idRef.current;
@@ -37,8 +128,9 @@ export function ChatView() {
     dispatch(setDraft({ key: created.id, text: draftRef.current }));
     dispatch(clearDraft(NEW_CONVERSATION_DRAFT_KEY));
     setConversationId(created.id);
+    onConversationCreated(created.id);
     return created.id;
-  }, [dispatch]);
+  }, [dispatch, onConversationCreated]);
 
   const stream = useChatStream({ resolveConversationId });
 
@@ -73,15 +165,25 @@ export function ChatView() {
   const messages = (conversation?.messages ?? []).filter(
     (message) => message.id !== stream.pending?.userMessageId,
   );
-  const isEmpty = messages.length === 0 && !stream.pending;
+  const showHistorySkeleton = loadingHistory && !stream.pending;
+  const isEmpty = messages.length === 0 && !stream.pending && !showHistorySkeleton;
 
   return (
-    <div className="mx-auto flex h-[calc(100vh-9rem)] max-w-3xl flex-col gap-3">
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
       <PageHeader
         title="Assistente"
         subtitle={conversation?.title && conversation.title !== 'Nova conversa' ? conversation.title : 'Converse sobre suas finanças'}
       />
-      {isEmpty ? (
+      {notFound ? (
+        <p role="alert" className="text-text-muted flex-1 text-sm">
+          Conversa não encontrada. Ela pode ter sido apagada.
+        </p>
+      ) : showHistorySkeleton ? (
+        <div className="flex flex-1 flex-col gap-3 py-2" aria-busy="true">
+          <Skeleton className="h-12 w-2/3 rounded-xl" />
+          <Skeleton className="h-16 w-3/4 self-end rounded-xl" />
+        </div>
+      ) : isEmpty ? (
         <div className="flex-1 overflow-y-auto">
           <SuggestedPrompts onPick={submit} disabled={stream.isStreaming} />
         </div>

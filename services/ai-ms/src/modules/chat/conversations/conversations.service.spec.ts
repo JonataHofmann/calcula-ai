@@ -10,6 +10,10 @@ function setup() {
   const convs = new InMemoryRepo<ConversationEntity & Record<string, unknown>>();
   const msgs = new InMemoryRepo<MessageEntity & Record<string, unknown>>();
   const service = new ConversationsService(convs as unknown as Repository<ConversationEntity>, msgs as unknown as Repository<MessageEntity>);
+  // Simula ON DELETE CASCADE de messages.conversation_id.
+  convs.onDelete = (removed) => {
+    msgs.rows = msgs.rows.filter((m) => !removed.some((c) => c.id === m.conversationId));
+  };
   return { service, convs, msgs };
 }
 
@@ -107,5 +111,66 @@ describe('ConversationsService', () => {
       { role: 'assistant', content: 'resposta 1' },
       { role: 'user', content: 'pergunta 2' },
     ]);
+  });
+
+  describe('list / deleteForUser (US4)', () => {
+    it('lists only the user conversations ordered by updatedAt desc', async () => {
+      const { service, convs } = setup();
+      const a = await service.create('u1');
+      const b = await service.create('u1');
+      const c = await service.create('u1');
+      await service.create('u2');
+      const at = (id: string, day: number) => {
+        (convs.rows.find((r) => r.id === id) as { updatedAt: Date }).updatedAt = new Date(Date.UTC(2026, 0, day));
+      };
+      at(a.id, 3);
+      at(b.id, 1);
+      at(c.id, 2);
+      const list = await service.list('u1');
+      expect(list.map((x) => x.id)).toEqual([a.id, c.id, b.id]);
+      expect(list[0]).toMatchObject({ title: DEFAULT_TITLE, updatedAt: '2026-01-03T00:00:00.000Z' });
+      expect(await service.list('nobody')).toEqual([]);
+    });
+
+    it('deleteForUser removes the conversation and cascades its messages', async () => {
+      const { service, msgs } = setup();
+      const c1 = await service.create('u1');
+      const c2 = await service.create('u1');
+      for (const c of [c1, c2]) {
+        const conv = (await service.findForUser('u1', c.id))!;
+        const t = await service.beginTurn(conv, cid(1), 'oi');
+        if (t.kind !== 'new') throw new Error('x');
+        await saveAnswer(service, t.assistantMessageId, c.id, 'complete');
+      }
+      expect(msgs.rows).toHaveLength(4);
+      expect(await service.deleteForUser('u1', c1.id)).toBe(true);
+      expect(await service.getDetail('u1', c1.id)).toBeNull();
+      expect(msgs.rows.every((m) => m.conversationId === c2.id)).toBe(true);
+      expect(msgs.rows).toHaveLength(2);
+      expect(await service.deleteForUser('u1', c1.id)).toBe(false);
+    });
+
+    it("another user (even an admin role, which the service never sees) cannot list, read or delete someone else's conversation", async () => {
+      const { service, msgs } = setup();
+      const c = await service.create('owner');
+      const conv = (await service.findForUser('owner', c.id))!;
+      await service.beginTurn(conv, cid(1), 'segredo');
+      // roles não existem na camada de serviço: só o userId do JWT conta.
+      expect(await service.list('admin-user')).toEqual([]);
+      expect(await service.getDetail('admin-user', c.id)).toBeNull();
+      expect(await service.deleteForUser('admin-user', c.id)).toBe(false);
+      expect(await service.list('owner')).toHaveLength(1);
+      expect(msgs.rows).toHaveLength(1);
+    });
+
+    it('a new conversation never carries history from another (FR-004)', async () => {
+      const { service } = setup();
+      const old = await service.create('u1');
+      const oldConv = (await service.findForUser('u1', old.id))!;
+      await service.beginTurn(oldConv, cid(1), 'pergunta antiga');
+      const fresh = await service.create('u1');
+      expect((await service.getDetail('u1', fresh.id))!.messages).toEqual([]);
+      expect(await service.historyForModel(fresh.id)).toEqual([]);
+    });
   });
 });

@@ -9,6 +9,7 @@ import {
   toChatApiError,
   type ChatApiErrorCode,
 } from './chat-api';
+import { conversationsQueryKey } from './use-conversations';
 import { conversationQueryKey } from './use-conversation';
 
 export type ChatStreamStatus = 'idle' | 'streaming' | 'error';
@@ -22,7 +23,9 @@ export interface ChatStreamError {
 const TOOL_LABELS: Record<string, string> = {
   list_transactions: 'consultando suas transações…',
   get_spending_summary: 'analisando seus gastos…',
-  get_forecast: 'consultando suas despesas futuras…',
+  get_forecast: 'consultando compromissos futuros…',
+  compare_periods: 'comparando períodos…',
+  simulate_plan: 'montando seu plano…',
   list_categories: 'consultando suas categorias…',
   get_card_overview: 'consultando seus cartões…',
   get_account_overview: 'consultando suas contas…',
@@ -118,6 +121,8 @@ export function useChatStream({ resolveConversationId }: UseChatStreamOptions) {
       if (conversationId) {
         await queryClient.invalidateQueries({ queryKey: conversationQueryKey(conversationId) });
       }
+      // Conversa nova, título gerado (titleUpdate) e updatedAt mudam a lista.
+      await queryClient.invalidateQueries({ queryKey: conversationsQueryKey });
       requestRef.current = null;
       setPending(null);
       setText('');

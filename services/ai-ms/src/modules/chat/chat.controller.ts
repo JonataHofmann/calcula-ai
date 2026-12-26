@@ -2,7 +2,9 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
   HttpException,
   Logger,
   Param,
@@ -27,6 +29,12 @@ export class ChatController {
 
   constructor(private readonly chat: ChatService) {}
 
+  @Get('conversations')
+  list(@CurrentUser() user: AuthenticatedUser): Promise<ConversationSummary[]> {
+    this.logger.log('GET /chat/conversations');
+    return this.chat.listConversations(user);
+  }
+
   @Post('conversations')
   create(@CurrentUser() user: AuthenticatedUser): Promise<ConversationSummary> {
     this.logger.log('POST /chat/conversations');
@@ -40,6 +48,13 @@ export class ChatController {
   ): Promise<ConversationDetail> {
     this.logger.log('GET /chat/conversations/:id');
     return this.chat.getConversation(user, id);
+  }
+
+  @Delete('conversations/:id')
+  @HttpCode(204)
+  async remove(@CurrentUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    this.logger.log('DELETE /chat/conversations/:id');
+    await this.chat.deleteConversation(user, id);
   }
 
   @Post('conversations/:id/messages')

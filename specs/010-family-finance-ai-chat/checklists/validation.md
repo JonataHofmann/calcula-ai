@@ -30,3 +30,19 @@
 - **Web**: rascunho também em `localStorage` (`finance.chat.drafts`) por causa do redirect de login; ao navegar e voltar a conversa recomeça vazia (histórico/lista é a US4).
 - **BFF**: desconexão detectada em `res.on('close')` (não `req.on('close')`); `UpstreamError` ganhou `retryAfter`.
 - **ai-ms**: `AIChatProvider` é interface separada de `AIProvider` (não quebra a extração de fatura); testes de `money.ts`, tools e provider foram escritos junto com a implementação (não estritamente test-first).
+
+## Gate parcial (T091) — 2026-12-26
+
+| Pacote | typecheck | lint | testes | build |
+|---|---|---|---|---|
+| `@finance/contracts` | ✅ | ✅ | ✅ 12/12 | ✅ |
+| `@finance/ai-ms` | ✅ | ✅ | ✅ 210 passam, 5 pulados (int spec sem Postgres); `test:security` 51/51 | ✅ |
+| `@finance/api` | ✅ | ✅ | ⚠ 241 passam, 50 pulados (int sem Postgres), **1 falha pré-existente** (`cross-cutting-security.spec.ts`) | — |
+| `@finance/bff` | ✅ | ⚠ **1 erro pré-existente** (`all-exceptions.filter.ts:96`) | ✅ 79/79 | — |
+| `@finance/web` | ✅ | ✅ (3 warnings antigos) | ⚠ **8 falhas pré-existentes** (header/sidebar) | ✅ `next build` |
+| `check-architecture.sh` | — | — | ⚠ FAIL só por `NO-LOGGER` pré-existente em `bff/invoice-import.service.ts` (ai-ms: PASS) | — |
+
+Gate **não** está 100% verde por falhas anteriores à feature (confirmadas sem as mudanças). T090 (cenários manuais 1–18, SC-001/SC-002/SC-006) e T006/T016/T060 dependem de Docker/Postgres e do 9Router no ar.
+
+### Risco a confirmar no primeiro boot do ai-ms
+TypeORM cria a tabela `migrations` dentro do schema `ai` antes da migration que cria o schema (mesmo padrão já usado por `bff` e `banking-ms`). Se falhar num banco vazio: `CREATE SCHEMA IF NOT EXISTS ai;` em `docker/postgres/init.sql` ou bootstrap do schema no `app.module`.

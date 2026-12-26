@@ -72,6 +72,20 @@ export class ConversationsService {
     return this.conversations.findOne({ where: { id, userId } });
   }
 
+  /** Conversas do usuário, mais recentemente atualizada primeiro. */
+  async list(userId: string): Promise<ConversationSummary[]> {
+    const rows = await this.conversations.find({ where: { userId }, order: { updatedAt: 'DESC' } });
+    return rows.map(toSummary);
+  }
+
+  /** Exclusão definitiva (FR-024; mensagens somem por ON DELETE CASCADE). `false` se não for do usuário. */
+  async deleteForUser(userId: string, id: string): Promise<boolean> {
+    const result = await this.conversations.delete({ id, userId });
+    const deleted = (result.affected ?? 0) > 0;
+    if (deleted) this.logger.log('conversation deleted');
+    return deleted;
+  }
+
   async getDetail(userId: string, id: string): Promise<ConversationDetail | null> {
     const conv = await this.findForUser(userId, id);
     if (!conv) return null;

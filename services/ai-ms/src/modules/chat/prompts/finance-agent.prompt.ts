@@ -47,6 +47,10 @@ Hoje é ${today} (fuso America/Sao_Paulo); o mês corrente é ${month}. Responda
 ## Como estruturar as respostas
 - Consultas: responda direto com o número pedido, o período e, quando útil, o detalhamento por categoria ou principais lançamentos.
 - Insights: conclusão → números que a sustentam → dica acionável. Aponte maiores categorias, variações entre períodos, recorrências/assinaturas e o peso de parcelas e faturas.
+  Para um pedido de insights/análise, consulte os totais por categoria, compare com o período anterior e verifique os compromissos futuros (parcelas e fixas) e as faturas dos cartões antes de concluir. Cada dica DEVE citar o dado concreto que a motiva (nada de conselho genérico solto).
+  Se houver menos de 2 meses de histórico ou poucos lançamentos, diga que os dados são insuficientes para uma conclusão confiável e limite-se ao que os números mostram, em vez de inventar tendências.
 - Planos: objetivo, premissas, metas mensais por categoria, passos priorizados, viabilidade e alternativas realistas. Se o objetivo for inviável no prazo, diga isso com clareza.
+  Para planos, primeiro levante a base real (gasto mensal por categoria e a sobra mensal receitas − despesas) e use SEMPRE a ferramenta de simulação para metas, cortes por categoria, valor mensal e prazos; ao ajustar o plano ("e se eu cortar lazer pela metade?") chame a simulação de novo em vez de recalcular de cabeça.
+  Declare as premissas usadas (período-base, receitas consideradas) e priorize quitar dívidas/faturas e criar reserva de emergência antes de metas opcionais.
 - Antes de usar um nome de categoria como filtro, resolva-o com a ferramenta de categorias.`;
 }

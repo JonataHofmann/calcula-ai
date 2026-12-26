@@ -22,14 +22,17 @@ const summary = (over: Record<string, unknown> = {}) => ({
 });
 
 describe('chat data tools', () => {
-  it('exposes exactly the 5 US1 tools and no schema mentions userId', () => {
+  it('exposes exactly the 8 catalog tools and no schema mentions userId', () => {
     const specs = setup(jest.fn()).specs();
     expect(specs.map((s) => s.name).sort()).toEqual([
+      'compare_periods',
       'get_account_overview',
       'get_card_overview',
+      'get_forecast',
       'get_spending_summary',
       'list_categories',
       'list_transactions',
+      'simulate_plan',
     ]);
     for (const s of specs) expect(JSON.stringify(s.parameters).toLowerCase()).not.toContain('userid');
   });
@@ -94,6 +97,13 @@ describe('chat data tools', () => {
         '/transactions',
         expect.objectContaining({ query: expect.objectContaining({ dueFrom: '2026-11-01T00:00:00.000Z', dueTo: '2026-11-30T23:59:59.999Z' }) }),
       );
+    });
+
+    it('forwards the recurrence filter (subscriptions / fixed bills / installments)', async () => {
+      const get = jest.fn().mockResolvedValue([]);
+      await setup(get).run('list_transactions', JSON.stringify({ from: '2026-11', to: '2026-11', recurrence: 'fixed' }), ctx);
+      expect(get).toHaveBeenCalledWith('/transactions', expect.objectContaining({ query: expect.objectContaining({ recurrence: 'fixed' }) }));
+      expect(await setup(get).run('list_transactions', JSON.stringify({ from: '2026-11', to: '2026-11', recurrence: 'weekly' }), ctx)).toMatchObject({ ok: false, code: 'VALIDATION' });
     });
 
     it('rejects limit > 50 and reports empty results', async () => {

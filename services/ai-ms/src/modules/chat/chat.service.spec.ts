@@ -22,6 +22,9 @@ const cm = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')
 function setup(script: ScriptStep[], opts: { toolExec?: ChatTool['execute']; rateMax?: number; delay?: number } = {}) {
   const convs = new InMemoryRepo<ConversationEntity & Record<string, unknown>>();
   const msgs = new InMemoryRepo<MessageEntity & Record<string, unknown>>();
+  convs.onDelete = (removed) => {
+    msgs.rows = msgs.rows.filter((m) => !removed.some((c) => c.id === m.conversationId));
+  };
   const conversations = new ConversationsService(convs as unknown as Repository<ConversationEntity>, msgs as unknown as Repository<MessageEntity>);
   const tool: ChatTool = {
     name: 'get_spending_summary',
@@ -174,5 +177,38 @@ describe('ChatService', () => {
     const logged = JSON.stringify(spies.flatMap((s) => s.mock.calls));
     expect(logged).not.toContain('MARCADOR');
     expect(logged).toContain('AI chat turn');
+  });
+
+  describe('list / delete (US4)', () => {
+    const admin = { id: 'admin1', roles: ['admin'] } as unknown as AuthenticatedUser;
+
+    it('listConversations returns only the caller conversations', async () => {
+      const { service } = setup([]);
+      const a = await service.createConversation(u1);
+      await service.createConversation(u2);
+      expect((await service.listConversations(u1)).map((c) => c.id)).toEqual([a.id]);
+      expect(await service.listConversations(admin)).toEqual([]);
+    });
+
+    it('deleteConversation removes it with its messages; a second delete is 404', async () => {
+      const { service, msgs } = setup([[text('ok'), done()]]);
+      const conv = await service.createConversation(u1);
+      await turn(service, u1, conv.id, 1);
+      expect(msgs.rows.length).toBe(2);
+      await service.deleteConversation(u1, conv.id);
+      expect(msgs.rows).toHaveLength(0);
+      await expect(service.getConversation(u1, conv.id)).rejects.toBeInstanceOf(NotFoundException);
+      await expect(service.deleteConversation(u1, conv.id)).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('another user and an admin-role token get 404 and the conversation survives', async () => {
+      const { service } = setup([]);
+      const conv = await service.createConversation(u1);
+      for (const intruder of [u2, admin]) {
+        await expect(service.deleteConversation(intruder, conv.id)).rejects.toBeInstanceOf(NotFoundException);
+        await expect(service.getConversation(intruder, conv.id)).rejects.toBeInstanceOf(NotFoundException);
+      }
+      expect(await service.getConversation(u1, conv.id)).toMatchObject({ id: conv.id });
+    });
   });
 });

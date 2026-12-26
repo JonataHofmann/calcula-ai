@@ -1,4 +1,4 @@
-import { BadRequestException, HttpException } from '@nestjs/common';
+import { BadRequestException, HttpException, NotFoundException } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import type { AuthenticatedUser } from '@finance/contracts';
 import { ChatController } from './chat.controller';
@@ -74,5 +74,25 @@ describe('ChatController', () => {
     handlers.close?.();
     await running;
     expect(signal.aborted).toBe(true);
+  });
+
+  describe('list / delete (US4)', () => {
+    it('GET /chat/conversations lists for the JWT user only', async () => {
+      const list = [{ id }];
+      const service = { listConversations: jest.fn().mockResolvedValue(list) } as unknown as ChatService;
+      expect(await new ChatController(service).list(user)).toBe(list);
+      expect(service.listConversations).toHaveBeenCalledWith(user);
+    });
+
+    it('DELETE /chat/conversations/:id delegates to the service (204 handled by decorator)', async () => {
+      const service = { deleteConversation: jest.fn().mockResolvedValue(undefined) } as unknown as ChatService;
+      await new ChatController(service).remove(user, id);
+      expect(service.deleteConversation).toHaveBeenCalledWith(user, id);
+    });
+
+    it('DELETE propagates 404 for a conversation that is not the user\'s', async () => {
+      const service = { deleteConversation: jest.fn().mockRejectedValue(new NotFoundException()) } as unknown as ChatService;
+      await expect(new ChatController(service).remove(user, id)).rejects.toBeInstanceOf(NotFoundException);
+    });
   });
 });

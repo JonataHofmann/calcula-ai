@@ -47,6 +47,21 @@ describe('finance agent prompt', () => {
     expect(prompt).toMatch(/viabilidade e alternativas/);
   });
 
+  it('6b. insights: gathers totals + comparison + commitments, ties tips to data, admits insufficient history', () => {
+    expect(prompt).toMatch(/consulte os totais por categoria, compare com o período anterior/);
+    expect(prompt).toMatch(/compromissos futuros \(parcelas e fixas\)/);
+    expect(prompt).toMatch(/Cada dica DEVE citar o dado concreto/);
+    expect(prompt).toMatch(/menos de 2 meses de histórico/);
+    expect(prompt).toMatch(/dados são insuficientes/);
+  });
+
+  it('6c. plans: real baseline first, ALWAYS the simulation tool, re-simulate on adjustment, premises and priorities', () => {
+    expect(prompt).toMatch(/use SEMPRE a ferramenta de simulação/);
+    expect(prompt).toMatch(/chame a simulação de novo em vez de recalcular de cabeça/);
+    expect(prompt).toMatch(/Declare as premissas/);
+    expect(prompt).toMatch(/reserva de emergência/);
+  });
+
   it('todayInSaoPaulo uses the São Paulo calendar day', () => {
     expect(todayInSaoPaulo(new Date('2026-12-27T01:30:00Z'))).toBe('2026-12-26');
   });

@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Logger,
@@ -33,6 +34,12 @@ export class ChatController {
 
   constructor(private readonly service: ChatService) {}
 
+  @Get()
+  list(@Req() req: SessionRequest): Promise<ConversationSummary[]> {
+    this.logger.log('GET /chat/conversations');
+    return this.service.listConversations(tokenOf(req));
+  }
+
   @Post()
   @HttpCode(201)
   create(@Req() req: SessionRequest): Promise<ConversationSummary> {
@@ -47,6 +54,16 @@ export class ChatController {
   ): Promise<ConversationDetail> {
     this.logger.log('GET /chat/conversations/:id');
     return this.service.getConversation(tokenOf(req), id);
+  }
+
+  @Delete(':id')
+  @HttpCode(204)
+  remove(
+    @Req() req: SessionRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<void> {
+    this.logger.log('DELETE /chat/conversations/:id');
+    return this.service.deleteConversation(tokenOf(req), id);
   }
 
   /** SSE. Erros pré-stream (validação, 404/409/429 do ai-ms) saem como JSON `{code,message}`. */

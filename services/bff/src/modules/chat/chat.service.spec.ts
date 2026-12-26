@@ -81,6 +81,31 @@ describe('ChatService', () => {
     expect(fetchMock.mock.calls[1][1].headers.Authorization).toBe(`Bearer ${TOKEN}`);
   });
 
+  it('lista conversas repassando o Bearer da sessão', async () => {
+    const list = [{ id: CONV, title: 'Nova conversa' }];
+    fetchMock.mockResolvedValue(new Response(JSON.stringify(list), { status: 200 }));
+    expect(await service.listConversations(TOKEN)).toEqual(list);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toMatch(/\/chat\/conversations$/);
+    expect(init.method).toBe('GET');
+    expect(init.headers.Authorization).toBe(`Bearer ${TOKEN}`);
+  });
+
+  it('exclui conversa (DELETE, 204) e repassa 404 do ai-ms', async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    await expect(service.deleteConversation(TOKEN, CONV)).resolves.toBeUndefined();
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toMatch(new RegExp(`/chat/conversations/${CONV}$`));
+    expect(init.method).toBe('DELETE');
+    expect(init.headers.Authorization).toBe(`Bearer ${TOKEN}`);
+
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ code: 'NOT_FOUND', message: 'x' }), { status: 404 }),
+    );
+    const err = await service.deleteConversation(TOKEN, CONV).then(() => undefined, (e: unknown) => e);
+    expect((err as UpstreamError).getStatus()).toBe(404);
+  });
+
   it('faz pass-through do SSE sem alterar bytes e com cabeçalhos corretos', async () => {
     // Bytes com UTF-8 multibyte partido entre chunks: não pode ser decodificado/recodificado.
     const full = Buffer.from(

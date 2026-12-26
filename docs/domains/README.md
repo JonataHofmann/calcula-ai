@@ -10,5 +10,6 @@ One document per financial domain, created when the domain is implemented:
 - budgets.md
 - goals.md
 - users.md
+- chat.md (family finance AI assistant, read-only; ADR-014)
 
 Each doc: purpose, entities/VOs, invariants, use cases, events, API surface.

@@ -40,6 +40,14 @@ export class ChatService {
     return this.ai.chatJson('POST', '/chat/conversations', token);
   }
 
+  listConversations(token: string): Promise<ConversationSummary[]> {
+    return this.ai.chatJson('GET', '/chat/conversations', token);
+  }
+
+  deleteConversation(token: string, id: string): Promise<void> {
+    return this.ai.chatJson('DELETE', `/chat/conversations/${id}`, token);
+  }
+
   getConversation(token: string, id: string): Promise<ConversationDetail> {
     return this.ai.chatJson('GET', `/chat/conversations/${id}`, token);
   }

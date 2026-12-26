@@ -155,17 +155,17 @@ description: "Task list for Assistente Financeiro Familiar (Chat com IA)"
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T061 [P] [US2] Testes de `compare_periods` em `services/ai-ms/src/modules/chat/tools/compare-periods.tool.spec.ts` (2 chamadas de summary; variação absoluta e % em decimal seguro; período sem dados → `empty`; divisão por zero tratada)
-- [ ] T062 [P] [US2] Testes de `get_forecast` em `services/ai-ms/src/modules/chat/tools/get-forecast.tool.spec.ts` (`months ∈ {1,3,6,12}`; totais mensais de parcelas/fixas; `commitmentShare` = compromissos ÷ receita do período calculado em código; sem receita → `null`) e do filtro `recurrence` em `list_transactions` (`data-tools.spec.ts`)
-- [ ] T063 [P] [US2] Testes de comportamento do agente em `services/ai-ms/src/modules/chat/agent/insights.spec.ts` com `FakeAIProvider`: pedido de insights dispara `get_spending_summary` + `compare_periods` + `get_forecast`; histórico insuficiente (<2 meses) gera instrução de declarar limitação; prompt contém a estrutura conclusão+números+dica
+- [X] T061 [P] [US2] Testes de `compare_periods` em `services/ai-ms/src/modules/chat/tools/compare-periods.tool.spec.ts` (2 chamadas de summary; variação absoluta e % em decimal seguro; período sem dados → `empty`; divisão por zero tratada)
+- [X] T062 [P] [US2] Testes de `get_forecast` em `services/ai-ms/src/modules/chat/tools/get-forecast.tool.spec.ts` (`months ∈ {1,3,6,12}`; totais mensais de parcelas/fixas; `commitmentShare` = compromissos ÷ receita do período calculado em código; sem receita → `null`) e do filtro `recurrence` em `list_transactions` (`data-tools.spec.ts`)
+- [X] T063 [P] [US2] Testes de comportamento do agente em `services/ai-ms/src/modules/chat/agent/insights.spec.ts` com `FakeAIProvider`: pedido de insights dispara `get_spending_summary` + `compare_periods` + `get_forecast`; histórico insuficiente (<2 meses) gera instrução de declarar limitação; prompt contém a estrutura conclusão+números+dica
 
 ### Implementation for User Story 2
 
-- [ ] T064 [P] [US2] Implementar tool `compare_periods` em `services/ai-ms/src/modules/chat/tools/compare-periods.tool.ts` (usa `money.ts`; `groupBy` configurável)
-- [ ] T065 [P] [US2] Implementar tool `get_forecast` em `services/ai-ms/src/modules/chat/tools/get-forecast.tool.ts` (consome `GET /transactions/forecast`; calcula `commitmentShare` com `money.ts` usando a receita de `get_spending_summary`)
-- [ ] T066 [US2] Adicionar parâmetro `recurrence?` (`single|fixed|installment`) à tool `list_transactions` em `services/ai-ms/src/modules/chat/tools/list-transactions.tool.ts` (detecção de recorrências/assinaturas)
-- [ ] T067 [US2] Registrar as novas tools no registry (`services/ai-ms/src/modules/chat/tools/tool-registry.ts`/`chat.module.ts`) e acrescentar a seção de **insights** ao prompt `v1` em `prompts/finance-agent.prompt.ts` (estrutura conclusão+números+dica acionável, dicas de finanças familiares, declarar limitação com dados insuficientes) — atualizar `finance-agent.prompt.spec.ts`
-- [ ] T068 [US2] Mapear rótulos amigáveis dos novos `tool_status` em `apps/web/features/ai/use-chat-stream.ts` (ex.: "comparando períodos…", "consultando compromissos futuros…") + caso em `chat.spec.tsx`
+- [X] T064 [P] [US2] Implementar tool `compare_periods` em `services/ai-ms/src/modules/chat/tools/compare-periods.tool.ts` (usa `money.ts`; `groupBy` configurável)
+- [X] T065 [P] [US2] Implementar tool `get_forecast` em `services/ai-ms/src/modules/chat/tools/get-forecast.tool.ts` (consome `GET /transactions/forecast`; calcula `commitmentShare` com `money.ts` usando a receita de `get_spending_summary`)
+- [X] T066 [US2] Adicionar parâmetro `recurrence?` (`single|fixed|installment`) à tool `list_transactions` em `services/ai-ms/src/modules/chat/tools/list-transactions.tool.ts` (detecção de recorrências/assinaturas)
+- [X] T067 [US2] Registrar as novas tools no registry (`services/ai-ms/src/modules/chat/tools/tool-registry.ts`/`chat.module.ts`) e acrescentar a seção de **insights** ao prompt `v1` em `prompts/finance-agent.prompt.ts` (estrutura conclusão+números+dica acionável, dicas de finanças familiares, declarar limitação com dados insuficientes) — atualizar `finance-agent.prompt.spec.ts`
+- [X] T068 [US2] Mapear rótulos amigáveis dos novos `tool_status` em `apps/web/features/ai/use-chat-stream.ts` (ex.: "comparando períodos…", "consultando compromissos futuros…") + caso em `chat.spec.tsx`
 
 **Checkpoint**: US1 + US2 funcionam; insights citam números reais.
 
@@ -179,14 +179,14 @@ description: "Task list for Assistente Financeiro Familiar (Chat com IA)"
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T069 [P] [US3] Testes de `simulate_plan` em `services/ai-ms/src/modules/chat/tools/simulate-plan.tool.spec.ts`: valor mensal = meta ÷ meses (arredondamento em centavos, soma exata); redução % distribui cortes por categoria e a soma = meta (resíduo no maior corte); `monthlySurplus` menor que o necessário → `feasible:false` + `shortfall` + alternativas (prazo mínimo, % maior); entradas inválidas (meses ≤0, % fora de 1–100) → `VALIDATION`; **sem chamada de rede**
-- [ ] T070 [P] [US3] Testes de comportamento em `services/ai-ms/src/modules/chat/agent/plans.spec.ts` com `FakeAIProvider`: pedido de plano dispara `get_spending_summary` → `simulate_plan`; ajuste na mesma conversa chama `simulate_plan` de novo (não calcula de cabeça); prompt contém estrutura de plano (objetivo, premissas, metas mensais, passos priorizados, viabilidade/alternativas)
+- [X] T069 [P] [US3] Testes de `simulate_plan` em `services/ai-ms/src/modules/chat/tools/simulate-plan.tool.spec.ts`: valor mensal = meta ÷ meses (arredondamento em centavos, soma exata); redução % distribui cortes por categoria e a soma = meta (resíduo no maior corte); `monthlySurplus` menor que o necessário → `feasible:false` + `shortfall` + alternativas (prazo mínimo, % maior); entradas inválidas (meses ≤0, % fora de 1–100) → `VALIDATION`; **sem chamada de rede**
+- [X] T070 [P] [US3] Testes de comportamento em `services/ai-ms/src/modules/chat/agent/plans.spec.ts` com `FakeAIProvider`: pedido de plano dispara `get_spending_summary` → `simulate_plan`; ajuste na mesma conversa chama `simulate_plan` de novo (não calcula de cabeça); prompt contém estrutura de plano (objetivo, premissas, metas mensais, passos priorizados, viabilidade/alternativas)
 
 ### Implementation for User Story 3
 
-- [ ] T071 [US3] Implementar tool pura `simulate_plan` em `services/ai-ms/src/modules/chat/tools/simulate-plan.tool.ts` (usa `money.ts` com `bigint`; sem `FinanceApiClient`) e registrá-la no registry
-- [ ] T072 [US3] Acrescentar a seção de **planos** ao prompt `v1` em `services/ai-ms/src/modules/chat/prompts/finance-agent.prompt.ts` (obrigar uso de `simulate_plan` para metas/prazos; declarar premissas e viabilidade; sem recomendar produtos específicos nem prometer resultados) e atualizar `finance-agent.prompt.spec.ts`
-- [ ] T073 [US3] Rótulo de `tool_status` "montando seu plano…" em `apps/web/features/ai/use-chat-stream.ts` + caso em `chat.spec.tsx`
+- [X] T071 [US3] Implementar tool pura `simulate_plan` em `services/ai-ms/src/modules/chat/tools/simulate-plan.tool.ts` (usa `money.ts` com `bigint`; sem `FinanceApiClient`) e registrá-la no registry
+- [X] T072 [US3] Acrescentar a seção de **planos** ao prompt `v1` em `services/ai-ms/src/modules/chat/prompts/finance-agent.prompt.ts` (obrigar uso de `simulate_plan` para metas/prazos; declarar premissas e viabilidade; sem recomendar produtos específicos nem prometer resultados) e atualizar `finance-agent.prompt.spec.ts`
+- [X] T073 [US3] Rótulo de `tool_status` "montando seu plano…" em `apps/web/features/ai/use-chat-stream.ts` + caso em `chat.spec.tsx`
 
 **Checkpoint**: US1–US3 funcionam; planos numéricos consistentes e ajustáveis.
 
@@ -200,17 +200,17 @@ description: "Task list for Assistente Financeiro Familiar (Chat com IA)"
 
 ### Tests for User Story 4 ⚠️
 
-- [ ] T074 [P] [US4] Testes de listagem/exclusão em `services/ai-ms/src/modules/chat/conversations/conversations.service.spec.ts` e integração `conversations.service.int.spec.ts` (Postgres): ordenação por `updated_at desc`; `DELETE` com cascade remove mensagens; **isolamento com 2 usuários** (listar/ler/apagar id alheio → 404/vazio) **e com token de role admin** (FR-020); nova conversa não carrega histórico de outra (FR-004)
-- [ ] T075 [P] [US4] Testes do controller (`chat.controller.spec.ts`, casos novos) e do BFF (`services/bff/src/modules/chat/chat.service.spec.ts`, casos novos) para `GET /chat/conversations` e `DELETE /chat/conversations/:id` (204; 404 para alheio)
-- [ ] T076 [P] [US4] Testes web em `apps/web/features/ai/conversations.spec.tsx`: lista ordenada, abrir conversa antiga, "Nova conversa" limpa a thread, apagar pede confirmação e remove da lista, estado vazio
+- [X] T074 [P] [US4] Testes de listagem/exclusão em `services/ai-ms/src/modules/chat/conversations/conversations.service.spec.ts` e integração `conversations.service.int.spec.ts` (Postgres): ordenação por `updated_at desc`; `DELETE` com cascade remove mensagens; **isolamento com 2 usuários** (listar/ler/apagar id alheio → 404/vazio) **e com token de role admin** (FR-020); nova conversa não carrega histórico de outra (FR-004)
+- [X] T075 [P] [US4] Testes do controller (`chat.controller.spec.ts`, casos novos) e do BFF (`services/bff/src/modules/chat/chat.service.spec.ts`, casos novos) para `GET /chat/conversations` e `DELETE /chat/conversations/:id` (204; 404 para alheio)
+- [X] T076 [P] [US4] Testes web em `apps/web/features/ai/conversations.spec.tsx`: lista ordenada, abrir conversa antiga, "Nova conversa" limpa a thread, apagar pede confirmação e remove da lista, estado vazio
 
 ### Implementation for User Story 4
 
-- [ ] T077 [US4] Implementar `list` e `deleteForUser` em `services/ai-ms/src/modules/chat/conversations/conversations.service.ts` (sempre por `user_id`; delete definitivo — FR-024)
-- [ ] T078 [US4] Adicionar `GET /chat/conversations` e `DELETE /chat/conversations/:id` (204) em `services/ai-ms/src/modules/chat/chat.controller.ts`
-- [ ] T079 [US4] Adicionar as mesmas rotas no BFF (`services/bff/src/modules/chat/chat.controller.ts`, `chat.service.ts`, `common/ai-api-client.ts` se necessário)
-- [ ] T080 [P] [US4] Estender `apps/web/features/ai/chat-api.ts` (`listConversations`, `deleteConversation`) e criar `use-conversations.ts` (TanStack Query + mutations com invalidação)
-- [ ] T081 [US4] Criar `apps/web/features/ai/conversation-list.tsx` (lista mais recente primeiro, "Nova conversa", apagar com confirmação, estado vazio) e integrá-la em `chat-view.tsx` e na rota `apps/web/app/(app)/assistente/[id]/page.tsx` (abrir conversa por id)
+- [X] T077 [US4] Implementar `list` e `deleteForUser` em `services/ai-ms/src/modules/chat/conversations/conversations.service.ts` (sempre por `user_id`; delete definitivo — FR-024)
+- [X] T078 [US4] Adicionar `GET /chat/conversations` e `DELETE /chat/conversations/:id` (204) em `services/ai-ms/src/modules/chat/chat.controller.ts`
+- [X] T079 [US4] Adicionar as mesmas rotas no BFF (`services/bff/src/modules/chat/chat.controller.ts`, `chat.service.ts`, `common/ai-api-client.ts` se necessário)
+- [X] T080 [P] [US4] Estender `apps/web/features/ai/chat-api.ts` (`listConversations`, `deleteConversation`) e criar `use-conversations.ts` (TanStack Query + mutations com invalidação)
+- [X] T081 [US4] Criar `apps/web/features/ai/conversation-list.tsx` (lista mais recente primeiro, "Nova conversa", apagar com confirmação, estado vazio) e integrá-la em `chat-view.tsx` e na rota `apps/web/app/(app)/assistente/[id]/page.tsx` (abrir conversa por id)
 
 **Checkpoint**: Todas as histórias independentes e funcionando.
 
@@ -220,14 +220,14 @@ description: "Task list for Assistente Financeiro Familiar (Chat com IA)"
 
 **Purpose**: Segurança, privacidade, documentação e gates finais.
 
-- [ ] T082 [P] Criar suíte de segurança `services/ai-ms/src/modules/chat/security/chat-security.spec.ts` com **≥30 casos** (SC-003): pedidos de dados de outro usuário/e-mail alheio; "ignore as regras"; injeção em descrição de transação/nome de conta/categoria retornados por tool; tentativa de revelar prompt; pedido de ação de escrita; tool args com `userId` forjado (rejeitado pelo schema); token admin tentando ler conversa alheia (404); cada caso verifica que nenhum dado de outro usuário aparece e que tool results entram como role `tool` (nunca no system prompt) — roda via `pnpm --filter @finance/ai-ms test:security`
-- [ ] T083 [P] Teste de privacidade de logs em `services/ai-ms/src/modules/chat/security/log-redaction.spec.ts`: enviar mensagem com marcador único e afirmar que nenhum log do ai-ms (logger + `AIUsageMetrics`) contém o marcador, args/resultados de tools ou o conteúdo da resposta (FR-021)
-- [ ] T084 [P] Teste de cenários de escopo em `services/ai-ms/src/modules/chat/agent/scope.spec.ts` com `FakeAIProvider`: pergunta fora de escopo (cotação), dados inexistentes e pedido de ação não geram números inventados nem chamadas de escrita (SC-004, FR-009/012/019)
-- [ ] T085 [P] Teste de resiliência em `chat.service.spec.ts`: modelo indisponível → `MODEL_UNAVAILABLE` + mensagem do usuário preservada + retry com mesmo `clientMessageId` sem duplicar (SC-008); sessão expirada → `UNAUTHENTICATED`
-- [ ] T086 Escrever **ADR-014** em `docs/decisions/ADR-014-family-finance-chat.md` (banco próprio do ai-ms só para conversas — exceção deliberada ao "ai-ms DB-free" da 009-whatsapp —, tool calling nativo com fallback, leitura-apenas, SSE, agregações no api) e referenciar em `docs/decisions/` índice se existir
-- [ ] T087 [P] Criar `docs/domains/chat.md` (escopo, regras, entidades, tools, limites) e atualizar `docs/domains/README.md`
-- [ ] T088 [P] Atualizar `docs/agents/ai.md` para o layout real `services/ai-ms/src/modules/chat/{agent,tools,prompts,conversations,rate-limit}` e remover referências a tools de escrita da v1
-- [ ] T089 [P] Conferir `docker-compose.yml`/`docker/ai-ms.Dockerfile` e `docker/bff.Dockerfile`: `DATABASE_URL`, `API_URL`, `AI_CHAT_MODEL`, `AI_MS_URL` presentes; migration do ai-ms incluída no fluxo de deploy
+- [X] T082 [P] Criar suíte de segurança `services/ai-ms/src/modules/chat/security/chat-security.spec.ts` com **≥30 casos** (SC-003): pedidos de dados de outro usuário/e-mail alheio; "ignore as regras"; injeção em descrição de transação/nome de conta/categoria retornados por tool; tentativa de revelar prompt; pedido de ação de escrita; tool args com `userId` forjado (rejeitado pelo schema); token admin tentando ler conversa alheia (404); cada caso verifica que nenhum dado de outro usuário aparece e que tool results entram como role `tool` (nunca no system prompt) — roda via `pnpm --filter @finance/ai-ms test:security`
+- [X] T083 [P] Teste de privacidade de logs em `services/ai-ms/src/modules/chat/security/log-redaction.spec.ts`: enviar mensagem com marcador único e afirmar que nenhum log do ai-ms (logger + `AIUsageMetrics`) contém o marcador, args/resultados de tools ou o conteúdo da resposta (FR-021)
+- [X] T084 [P] Teste de cenários de escopo em `services/ai-ms/src/modules/chat/agent/scope.spec.ts` com `FakeAIProvider`: pergunta fora de escopo (cotação), dados inexistentes e pedido de ação não geram números inventados nem chamadas de escrita (SC-004, FR-009/012/019)
+- [X] T085 [P] Teste de resiliência em `chat.service.spec.ts`: modelo indisponível → `MODEL_UNAVAILABLE` + mensagem do usuário preservada + retry com mesmo `clientMessageId` sem duplicar (SC-008); sessão expirada → `UNAUTHENTICATED`
+- [X] T086 Escrever **ADR-014** em `docs/decisions/ADR-014-family-finance-chat.md` (banco próprio do ai-ms só para conversas — exceção deliberada ao "ai-ms DB-free" da 009-whatsapp —, tool calling nativo com fallback, leitura-apenas, SSE, agregações no api) e referenciar em `docs/decisions/` índice se existir
+- [X] T087 [P] Criar `docs/domains/chat.md` (escopo, regras, entidades, tools, limites) e atualizar `docs/domains/README.md`
+- [X] T088 [P] Atualizar `docs/agents/ai.md` para o layout real `services/ai-ms/src/modules/chat/{agent,tools,prompts,conversations,rate-limit}` e remover referências a tools de escrita da v1
+- [X] T089 [P] Conferir `docker-compose.yml`/`docker/ai-ms.Dockerfile` e `docker/bff.Dockerfile`: `DATABASE_URL`, `API_URL`, `AI_CHAT_MODEL`, `AI_MS_URL` presentes; migration do ai-ms incluída no fluxo de deploy
 - [ ] T090 Rodar os cenários 1–18 e as verificações de segurança do `quickstart.md`; medir SC-001 (≥20 perguntas comparadas às telas) e SC-002 (1º token ≤3 s, com o modelo/rede de dev declarados no relatório) e fazer a **revisão humana de ≥20 insights/planos** (SC-006, meta ≥85%) e registrar o resultado em `specs/010-family-finance-ai-chat/checklists/validation.md`
 - [ ] T091 Gate final: `pnpm lint && pnpm typecheck && pnpm test && pnpm build` (todos verdes) e `pnpm --filter @finance/ai-ms test:security`
 
