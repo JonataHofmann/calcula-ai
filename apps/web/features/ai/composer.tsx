@@ -35,7 +35,7 @@ export function Composer({ value, onChange, onSend, onStop, streaming }: Compose
 
   return (
     <form
-      className="px-3 pb-3 sm:px-6 sm:pb-4"
+      className="px-4 pb-3 md:px-5 md:pb-4"
       onSubmit={(event) => {
         event.preventDefault();
         if (canSend) onSend();

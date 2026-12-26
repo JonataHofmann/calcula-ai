@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { PageHeader, Button, Skeleton } from '@finance/ui';
+import { Button, Skeleton } from '@finance/ui';
+import { Sparkles } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '../../hooks/use-store';
 import { getLoginUrl } from '../../services/auth-api';
 import {
@@ -69,10 +70,11 @@ export function ChatView({ conversationId: routeId }: ChatViewProps) {
   );
 
   return (
-    <div className="mx-auto flex h-[calc(100vh-9rem)] max-w-6xl gap-4">
+    // Sai do padding do <main> para colar o painel de conversas no menu lateral (como um submenu).
+    <div className="-m-4 flex h-[calc(100vh-4rem)] md:-m-6">
       <aside
         aria-label="Histórico de conversas"
-        className={`${listOpen ? 'flex' : 'hidden md:flex'} w-full min-h-0 flex-col md:w-64 md:shrink-0`}
+        className={`${listOpen ? 'flex' : 'hidden md:flex'} border-border bg-surface/60 min-h-0 w-full flex-col md:w-60 md:shrink-0 md:border-r`}
       >
         <ConversationList
           conversations={conversations.data}
@@ -88,7 +90,7 @@ export function ChatView({ conversationId: routeId }: ChatViewProps) {
         <Button
           variant="secondary"
           size="sm"
-          className="mb-2 self-start md:hidden"
+          className="m-3 mb-0 self-start md:hidden"
           onClick={() => setListOpen(true)}
         >
           Conversas
@@ -169,12 +171,24 @@ function ChatPanel({ initialConversationId, onConversationCreated }: ChatPanelPr
   const isEmpty = messages.length === 0 && !stream.pending && !showHistorySkeleton;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <PageHeader
-        title="Assistente"
-        subtitle={conversation?.title && conversation.title !== 'Nova conversa' ? conversation.title : 'Converse sobre suas finanças'}
-      />
-      <div className="bg-surface/40 border-border flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <header className="border-border flex items-center gap-3 border-b px-4 py-3 md:px-5">
+        <span
+          aria-hidden="true"
+          className="bg-primary/10 text-primary flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+        >
+          <Sparkles className="h-5 w-5" />
+        </span>
+        <div className="min-w-0">
+          <h1 className="text-text truncate text-base leading-tight font-semibold">Assistente</h1>
+          <p className="text-text-muted truncate text-xs">
+            {conversation?.title && conversation.title !== 'Nova conversa'
+              ? conversation.title
+              : 'Converse sobre suas finanças'}
+          </p>
+        </div>
+      </header>
+      <div className="flex min-h-0 flex-1 flex-col">
       {notFound ? (
         <p role="alert" className="text-text-muted flex-1 p-6 text-sm">
           Conversa não encontrada. Ela pode ter sido apagada.
@@ -208,7 +222,7 @@ function ChatPanel({ initialConversationId, onConversationCreated }: ChatPanelPr
       {stream.error && !unauthenticated ? (
         <div
           role="alert"
-          className="bg-danger-soft text-text flex items-center justify-between gap-3 rounded-lg px-4 py-2.5 text-sm"
+          className="bg-danger-soft text-text mx-4 mb-2 flex items-center justify-between gap-3 rounded-lg px-4 py-2.5 text-sm md:mx-5"
         >
           <span>{stream.error.message}</span>
           <Button

@@ -96,7 +96,7 @@ export function MessageBubble({ role, content, status = 'complete', streaming }:
       <AssistantAvatar />
       <div
         data-role="assistant"
-        className="text-text min-w-0 flex-1 pt-1 text-sm leading-relaxed break-words"
+        className="text-text min-w-0 max-w-3xl flex-1 pt-1 text-sm leading-relaxed break-words"
       >
         <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>
           {content}

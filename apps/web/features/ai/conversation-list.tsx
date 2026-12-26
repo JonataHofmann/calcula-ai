@@ -50,13 +50,16 @@ export function ConversationList({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <Button variant="primary" onClick={onNew}>
+    <div className="flex min-h-0 flex-1 flex-col gap-2 p-3">
+      <Button variant="primary" onClick={onNew} className="w-full">
         <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
         Nova conversa
       </Button>
 
-      <nav aria-label="Conversas" className="min-h-0 flex-1 overflow-y-auto">
+      <p className="text-text-subtle mt-2 px-2 text-[11px] font-medium tracking-wider uppercase">
+        Histórico
+      </p>
+      <nav aria-label="Conversas" className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
         {isLoading ? (
           <div className="flex flex-col gap-2" aria-busy="true">
             {[0, 1, 2].map((i) => (
