@@ -51,7 +51,7 @@ export function ConversationList({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <Button variant="secondary" onClick={onNew}>
+      <Button variant="primary" onClick={onNew}>
         <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
         Nova conversa
       </Button>
@@ -75,14 +75,14 @@ export function ConversationList({
               return (
                 <li
                   key={conversation.id}
-                  className={`group flex items-center gap-1 rounded-lg ${active ? 'bg-surface-muted' : 'hover:bg-surface-muted'}`}
+                  className={`group flex items-center gap-1 rounded-lg border-l-2 ${active ? 'border-primary bg-surface-muted' : 'hover:bg-surface-muted border-transparent'}`}
                 >
                   <button
                     type="button"
                     aria-label={`Abrir conversa ${title}`}
                     aria-current={active ? 'true' : undefined}
                     onClick={() => onSelect(conversation.id)}
-                    className="text-text min-w-0 flex-1 truncate rounded-lg px-3 py-2 text-left text-sm"
+                    className={`${active ? 'font-medium' : ''} text-text focus-visible:ring-focus-ring min-w-0 flex-1 truncate rounded-lg px-3 py-2 text-left text-sm focus-visible:ring-2 focus-visible:outline-none`}
                   >
                     {title}
                   </button>
@@ -90,7 +90,7 @@ export function ConversationList({
                     type="button"
                     aria-label={`Apagar conversa ${title}`}
                     onClick={() => setDeleting(conversation)}
-                    className="text-text-muted hover:text-danger rounded-lg p-2"
+                    className="text-text-muted hover:text-danger focus-visible:ring-focus-ring rounded-lg p-2 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2 focus-visible:outline-none max-md:opacity-100"
                   >
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>

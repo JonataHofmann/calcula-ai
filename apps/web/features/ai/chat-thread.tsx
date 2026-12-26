@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import type { ChatMessage } from '@finance/contracts';
-import { MessageBubble } from './message-bubble';
+import { AssistantAvatar, MessageBubble } from './message-bubble';
 
 export interface ChatThreadProps {
   messages: ChatMessage[];
@@ -32,7 +32,7 @@ export function ChatThread({
       ref={containerRef}
       role="log"
       aria-label="Conversa com o assistente"
-      className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto py-2"
+      className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto scroll-smooth px-3 py-4 sm:px-6"
     >
       {messages.map((message) => (
         <MessageBubble
@@ -45,9 +45,21 @@ export function ChatThread({
       {pendingUserText ? <MessageBubble role="user" content={pendingUserText} /> : null}
       {streamingText ? <MessageBubble role="assistant" content={streamingText} streaming /> : null}
       {streaming ? (
-        <p role="status" className="text-text-muted text-sm">
-          {toolLabel ? `Assistente ${toolLabel}` : 'Assistente está respondendo…'}
-        </p>
+        <div className="flex items-center gap-3">
+          {streamingText ? <span className="w-8 shrink-0" aria-hidden="true" /> : <AssistantAvatar />}
+          <p role="status" className="text-text-muted flex items-center gap-2 text-sm">
+            <span aria-hidden="true" className="flex items-end gap-0.5">
+              {[0, 150, 300].map((delay) => (
+                <span
+                  key={delay}
+                  className="bg-text-subtle h-1.5 w-1.5 animate-bounce rounded-full motion-reduce:animate-none"
+                  style={{ animationDelay: `${delay}ms` }}
+                />
+              ))}
+            </span>
+            {toolLabel ? `Assistente ${toolLabel}` : 'Assistente está respondendo…'}
+          </p>
+        </div>
       ) : null}
     </div>
   );

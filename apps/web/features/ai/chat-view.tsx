@@ -69,7 +69,7 @@ export function ChatView({ conversationId: routeId }: ChatViewProps) {
   );
 
   return (
-    <div className="mx-auto flex h-[calc(100vh-9rem)] max-w-5xl gap-4">
+    <div className="mx-auto flex h-[calc(100vh-9rem)] max-w-6xl gap-4">
       <aside
         aria-label="Histórico de conversas"
         className={`${listOpen ? 'flex' : 'hidden md:flex'} w-full min-h-0 flex-col md:w-64 md:shrink-0`}
@@ -174,17 +174,18 @@ function ChatPanel({ initialConversationId, onConversationCreated }: ChatPanelPr
         title="Assistente"
         subtitle={conversation?.title && conversation.title !== 'Nova conversa' ? conversation.title : 'Converse sobre suas finanças'}
       />
+      <div className="bg-surface/40 border-border flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border">
       {notFound ? (
-        <p role="alert" className="text-text-muted flex-1 text-sm">
+        <p role="alert" className="text-text-muted flex-1 p-6 text-sm">
           Conversa não encontrada. Ela pode ter sido apagada.
         </p>
       ) : showHistorySkeleton ? (
-        <div className="flex flex-1 flex-col gap-3 py-2" aria-busy="true">
+        <div className="flex flex-1 flex-col gap-4 p-6" aria-busy="true">
           <Skeleton className="h-12 w-2/3 rounded-xl" />
           <Skeleton className="h-16 w-3/4 self-end rounded-xl" />
         </div>
       ) : isEmpty ? (
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex flex-1 items-center overflow-y-auto">
           <SuggestedPrompts onPick={submit} disabled={stream.isStreaming} />
         </div>
       ) : (
@@ -196,6 +197,14 @@ function ChatPanel({ initialConversationId, onConversationCreated }: ChatPanelPr
           toolLabel={stream.toolLabel}
         />
       )}
+      <Composer
+        value={draft}
+        onChange={(text) => dispatch(setDraft({ key: draftKey, text }))}
+        onSend={() => submit(draft)}
+        onStop={stream.stop}
+        streaming={stream.isStreaming}
+      />
+      </div>
       {stream.error && !unauthenticated ? (
         <div
           role="alert"
@@ -211,13 +220,6 @@ function ChatPanel({ initialConversationId, onConversationCreated }: ChatPanelPr
           </Button>
         </div>
       ) : null}
-      <Composer
-        value={draft}
-        onChange={(text) => dispatch(setDraft({ key: draftKey, text }))}
-        onSend={() => submit(draft)}
-        onStop={stream.stop}
-        streaming={stream.isStreaming}
-      />
     </div>
   );
 }
