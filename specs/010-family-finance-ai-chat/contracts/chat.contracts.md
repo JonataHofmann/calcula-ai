@@ -1,4 +1,4 @@
-# Contratos compartilhados — `@finance/contracts` (`src/assistant/chat.ts`)
+# Contratos compartilhados — `@finance/contracts` (`src/chat/chat.ts`)
 
 Zod schemas usados por `web`, `bff` e `ai-ms`. Exportar em `packages/contracts/src/index.ts`.
 
@@ -32,7 +32,7 @@ export const chatMessageSchema = z.object({
   role: z.enum(['user', 'assistant']),
   content: z.string(),
   status: messageStatusSchema,
-  errorCode: assistantErrorCodeSchema.nullable(),
+  errorCode: chatErrorCodeSchema.nullable(),
   toolsUsed: z.array(toolUsageSchema),
   createdAt: isoInstant,
 });
@@ -42,7 +42,7 @@ export const conversationDetailSchema = conversationSummarySchema.extend({
 });
 
 // ── Códigos de erro (estáveis; UI mapeia para mensagens em pt-BR) ────────────
-export const assistantErrorCodeSchema = z.enum([
+export const chatErrorCodeSchema = z.enum([
   'VALIDATION',          // mensagem vazia/longa
   'RATE_LIMITED',        // 429 (retryAfterSeconds)
   'TURN_IN_PROGRESS',    // já existe turno ativo p/ o usuário
@@ -64,14 +64,15 @@ export const chatStreamEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('message_end'),
              status: messageStatusSchema, titleUpdate: z.string().nullable() }),
   z.object({ type: z.literal('error'),
-             code: assistantErrorCodeSchema, message: z.string(),
+             code: chatErrorCodeSchema, message: z.string(),
              retryAfterSeconds: z.number().int().positive().optional() }),
 ]);
 ```
 
 ## Regras de contrato
 - `message_start` é sempre o 1º evento; `message_end` **ou** `error` é sempre o último. `: ping` (comentário SSE) a cada 15 s não é evento tipado.
-- `duplicate: true` ⇒ o `clientMessageId` já existia; o servidor **não** cria nova mensagem do usuário e retoma/retorna a resposta existente (`text_delta` único com o conteúdo salvo, se já concluída).
+- `duplicate: true` ⇒ o `clientMessageId` já existia; o servidor **nunca** cria 2ª mensagem do usuário. Se a resposta existente é `complete`: emite um único `text_delta` com o texto salvo e `message_end` (sem chamar o modelo). Se era `failed`/`interrupted`: apaga a resposta antiga e **regenera** (`duplicate:true` ainda é enviado, com o mesmo `assistantMessageId`). Se há turno em andamento: `409 TURN_IN_PROGRESS` antes do stream.
+- `assistantMessageId` é pré-gerado no `message_start` e é o id definitivo da linha gravada ao fim do turno.
 - `tool_status` expõe apenas o **nome** da tool (rótulo amigável mapeado no web) — nunca args/resultados.
 - Nenhum schema contém `userId`; identidade é sempre a do token.
 - Dinheiro nunca trafega estruturado neste contrato (aparece só em texto Markdown); contratos de tools/`api` usam `moneyAmountSchema` (string decimal).

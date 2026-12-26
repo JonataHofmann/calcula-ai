@@ -1,6 +1,6 @@
 # Feature Specification: Assistente Financeiro Familiar (Chat com IA)
 
-**Feature Branch**: `009-family-finance-ai-chat`
+**Feature Branch**: `010-family-finance-ai-chat`
 
 **Created**: 2026-12-24
 

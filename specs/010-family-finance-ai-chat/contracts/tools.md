@@ -1,10 +1,10 @@
-# Catálogo de tools do agente (`ai-ms/src/modules/assistant/tools`)
+# Catálogo de tools do agente (`ai-ms/src/modules/chat/tools`)
 
 Regras comuns (AGENTS.md "How to add an AI tool"): arquivo `<name>.tool.ts`; input validado com **Zod**; recebe `ctx = { user: AuthenticatedUser, bearer, signal }`; **nenhuma** tool aceita `userId`; todas **somente leitura** (`requiresConfirmation` não se aplica); descrição em linguagem natural (o modelo escolhe por ela); resultado `{ok:true,data}|{ok:false,code,message}`; textos livres (descrições, nomes) truncados em 80 chars e sem caracteres de controle; dinheiro como string decimal; teste unitário com `FinanceApiClient` fake.
 
 | Tool | Quando usar | Entrada (Zod, resumo) | Fonte (`api`) |
 |------|-------------|-----------------------|---------------|
-| `get_spending_summary` | totais/ranking por categoria, mês, conta ou cartão; receitas × despesas | `from`,`to` (YYYY-MM, ≤24m), `groupBy`, `type?`, filtros opcionais, `limit≤50` | `GET /transactions/summary` |
+| `get_spending_summary` | totais/ranking por categoria, mês, conta ou cartão; receitas × despesas | `from`,`to` (YYYY-MM, ≤24m), `groupBy`, `type?`, filtros opcionais, `limit≤50` (janela por vencimento) | `GET /transactions/summary` |
 | `compare_periods` | "e no mês anterior?", variações entre períodos | `periodA`,`periodB` (YYYY-MM..YYYY-MM), `groupBy` | 2× `GET /transactions/summary`; variação % calculada **em código** (decimal seguro) |
 | `list_transactions` | lançamentos específicos, maiores gastos, busca por texto | `from`,`to`, `search?`, `type?`, `categoryId?`, `accountId?`, `creditCardId?`, `sort`, `limit≤50` | `GET /transactions` |
 | `get_card_overview` | fatura aberta, limite usado/disponível, vencimentos, parcelas | `month?` | `GET /cards/overview` |
@@ -16,6 +16,7 @@ Regras comuns (AGENTS.md "How to add an AI tool"): arquivo `<name>.tool.ts`; inp
 ## Limites e comportamento
 - Teto do turno: 5 iterações / 8 tool calls (`TOOL_LIMIT_REACHED`).
 - Período padrão quando ambíguo: mês corrente; a resposta final **deve** declarar o período (instrução do prompt + teste).
+- `truncated:true` no resultado ⇒ a resposta **deve** informar que limitou o período/itens analisados.
 - Falha do `api` ⇒ `{ok:false, code:'DATA_UNAVAILABLE'}`; o agente informa a indisponibilidade em vez de supor números.
 - 401 do `api` ⇒ aborta o turno com `UNAUTHENTICATED`.
 - Resultados vazios ⇒ `{ok:true, data:{empty:true,…}}`; o prompt instrui a declarar ausência de dados e orientar (cadastrar transações/importar fatura — US1.4).

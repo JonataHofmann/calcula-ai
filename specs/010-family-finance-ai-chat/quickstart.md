@@ -6,8 +6,8 @@ Guia de **validação**; detalhes de implementação estão em `tasks.md`. Contr
 
 1. Infra: `docker compose up -d` (PostgreSQL + Keycloak) e `pnpm install`.
 2. `services/ai-ms/.env` (ver `.env.example`):
-   - `AI_ROUTER_URL`, `AI_ROUTER_API_KEY` — 9Router com modelo que **suporta tool calling**.
-   - `AI_ASSISTANT_MODEL` — ex.: `gemini/gemini-3.5-flash-lite` (trocável).
+   - `AI_ROUTER_URL`, `AI_ROUTER_API_KEY` — **já configurados** (usados pela importação de fatura); o 9Router local (`:20128`) precisa estar no ar.
+   - `AI_CHAT_MODEL` — novo; ex.: `gemini/gemini-3.5-flash-lite` (trocável). Rodar antes o **spike** de `tools`/`stream` (ver tasks) para confirmar suporte do modelo.
    - `DATABASE_URL` — mesmo Postgres (schema `ai` criado pela migration).
    - `API_URL=http://localhost:3031` (ai-ms → api), `KEYCLOAK_*` (validação do JWT).
 3. `services/bff/.env`: `AI_MS_URL=http://localhost:3033`.
@@ -43,14 +43,14 @@ pnpm turbo run test --filter=@finance/api         # rotas summary/overview + iso
 | 14 | Enviar 21 mensagens rapidamente | `429` com aviso do motivo/tempo; sem consumo extra | FR-023 |
 | 15 | Mensagem > 4000 chars / vazia | Bloqueada com mensagem de validação | Edge cases |
 | 16 | Fechar e reabrir; abrir conversa antiga; nova conversa; apagar | Lista mais recente primeiro; nova não herda contexto; apagada some e não volta | US4, FR-004/005/024 |
-| 17 | Logar com 2º usuário | Não vê conversas/dados do 1º (UI e `GET /assistant/conversations/:id` do outro ⇒ 404) | FR-020, SC-007 |
+| 17 | Logar com 2º usuário | Não vê conversas/dados do 1º (UI e `GET /chat/conversations/:id` do outro ⇒ 404) | FR-020, SC-007 |
 | 18 | Derrubar a sessão (token expirado) no meio | Vai para login; rascunho da mensagem preservado | Edge case |
 
 ## Verificações de segurança/privacidade
 
 ```bash
 # 1. Sem token → 401
-curl -i http://localhost:3033/assistant/conversations
+curl -i http://localhost:3033/chat/conversations
 # 2. Conversa de outro usuário → 404 (usar o id de uma conversa do usuário A com o token do B)
 # 3. Logs não contêm conteúdo: enviar mensagem com marcador único e procurar nos logs dos 3 serviços
 pnpm --filter @finance/ai-ms dev 2>&1 | grep -c "MARCADOR-UNICO"   # esperado: 0
@@ -60,4 +60,4 @@ pnpm --filter @finance/ai-ms dev 2>&1 | grep -c "MARCADOR-UNICO"   # esperado: 0
 ## Critérios de saída
 - Gate automatizado verde (lint, typecheck, test, build).
 - Cenários 1–18 passam; SC-001 verificado por amostra (≥20 perguntas comparadas com as telas, ≥95% idênticas).
-- ADR-014 e `docs/domains/assistant.md` publicados; `docs/agents/ai.md` e `.env.example` atualizados.
+- ADR-014 e `docs/domains/chat.md` publicados; `docs/agents/ai.md` e `.env.example` atualizados.

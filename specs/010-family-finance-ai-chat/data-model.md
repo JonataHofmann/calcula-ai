@@ -14,7 +14,7 @@ Persistência apenas no schema `ai` do `ai-ms`. Dados financeiros **não** são 
 | `updated_at` | timestamptz | atualizado a cada mensagem (ordena a lista, mais recente primeiro) |
 
 Índices: `(user_id, updated_at DESC)`.
-Regras: pertence a um único usuário (FR-020); exclusão definitiva com cascade (FR-024); acesso a id de outro usuário → `404` (não revela existência).
+Regras: pertence a um único usuário (FR-020); exclusão definitiva com cascade (FR-024); acesso a id de outro usuário → `404` (não revela existência), inclusive para tokens com role de administrador (FR-020: não há rota cross-user).
 
 ### Message (`ai.messages`)
 | Campo | Tipo | Regras |
@@ -35,12 +35,12 @@ Regras: pertence a um único usuário (FR-020); exclusão definitiva com cascade
 
 #### Transições de estado (mensagem do assistente)
 ```text
-(turno inicia) ──► [streaming, não persistida ainda / criada como complete ao fim]
+(turno inicia: UUID da msg do assistente PRÉ-GERADO e enviado no `message_start`; linha gravada ao fim do turno) ──► [streaming]
    ├─ fim normal            ──► complete
    ├─ cliente aborta / cai  ──► interrupted  (texto parcial salvo)
    └─ erro (modelo, tool, auth, limite) ──► failed (error_code; texto parcial se houver)
 ```
-A mensagem do usuário é gravada **antes** de chamar o modelo (não se perde em falha — FR-022). Um turno `failed`/`interrupted` pode ser retentado reenviando o mesmo `clientMessageId` (retoma sem duplicar) ou enviando nova mensagem.
+A mensagem do usuário é gravada **antes** de chamar o modelo (não se perde em falha — FR-022). **Retry com o mesmo `clientMessageId`**: nunca cria 2ª mensagem do usuário. Resposta existente `complete` → é reenviada como está (`duplicate:true`, sem chamar o modelo); `failed`/`interrupted` → a linha antiga do assistente é removida e a resposta é **regenerada** reutilizando o mesmo `assistantMessageId`; turno em andamento → `409 TURN_IN_PROGRESS`. O servidor grava a resposta mesmo se o cliente desconectar (status `interrupted` com texto parcial).
 
 ## Estruturas efêmeras (não persistidas)
 
@@ -62,5 +62,5 @@ Janela deslizante de envios + flag de turno em andamento. Reiniciar o processo z
 Ver `contracts/tools.md`. Entidades existentes: `transactions`, `accounts`, `credit_cards`, `categories` (todas com `user_id`). **Nenhuma migration no `api`.**
 
 ## Migrations
-- `services/ai-ms/src/database/migrations/<ts>-create-assistant-tables.ts`: `CREATE SCHEMA IF NOT EXISTS "ai"`, tabelas/enums/índices acima, `down` remove tudo.
+- `services/ai-ms/src/database/migrations/<ts>-create-chat-tables.ts`: `CREATE SCHEMA IF NOT EXISTS "ai"`, tabelas/enums/índices acima, `down` remove tudo.
 - Ordem: independente das migrations do `api`/`bff` (schemas distintos).
