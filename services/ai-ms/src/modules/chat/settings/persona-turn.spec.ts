@@ -24,7 +24,7 @@ async function runTurn(personaForPrompt: () => Promise<string | null>) {
   );
   const provider = new FakeAIChatProvider([[text('ok'), done()]]);
   const agent = new FinanceAgent(provider, new ToolRegistry([]));
-  const settings = { personaForPrompt } as unknown as AssistantSettingsService;
+  const settings = { personaForPrompt, modelForPrompt: async () => 'gemini/gemini-3.5-flash-lite' } as unknown as AssistantSettingsService;
   const service = new ChatService(conversations, new RateLimitService({ max: 100, windowSec: 60 }), agent, settings);
   const conv = await service.createConversation(user);
   const prepared = await service.prepareTurn(user, conv.id, { content: 'oi', clientMessageId: cm });

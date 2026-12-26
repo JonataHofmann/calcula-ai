@@ -47,7 +47,7 @@ export class ChatController {
       });
     }
     this.logger.log('PUT /chat/settings');
-    return this.chat.saveSettings(user, parsed.data.persona);
+    return this.chat.saveSettings(user, parsed.data.persona, parsed.data.model);
   }
 
   @Delete('settings')

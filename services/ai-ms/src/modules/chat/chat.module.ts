@@ -11,6 +11,7 @@ import { ChatController } from './chat.controller';
 import { ChatService } from './chat.service';
 import { ConversationsService } from './conversations/conversations.service';
 import { AssistantSettingsService } from './settings/assistant-settings.service';
+import { ModelCatalogService } from './settings/model-catalog.service';
 import { RateLimitService } from './rate-limit/rate-limit.service';
 import { FinanceApiClient } from './tools/finance-api.client';
 import { buildChatTools } from './tools';
@@ -23,6 +24,7 @@ import { ToolRegistry } from './tools/tool-registry';
     ChatService,
     ConversationsService,
     AssistantSettingsService,
+    ModelCatalogService,
     FinanceApiClient,
     { provide: AI_CHAT_PROVIDER, useClass: RouterAiProvider },
     { provide: RateLimitService, useFactory: () => new RateLimitService(RateLimitService.optionsFromEnv()) },

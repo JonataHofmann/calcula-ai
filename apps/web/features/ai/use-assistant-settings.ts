@@ -22,6 +22,15 @@ export function useSaveAssistantSettings() {
   });
 }
 
+/** Escolhe o modelo do assistente (precisa estar na allowlist do servidor). */
+export function useSaveAssistantModel() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (model: string) => saveAssistantSettings({ model }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: assistantSettingsQueryKey }),
+  });
+}
+
 export function useResetAssistantSettings() {
   const queryClient = useQueryClient();
   return useMutation({

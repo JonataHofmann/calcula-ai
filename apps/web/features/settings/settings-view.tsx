@@ -5,8 +5,6 @@ import type { BackupSnapshot, ImportMode } from '@finance/contracts';
 import { backupSnapshotSchema } from '@finance/contracts';
 import { Button, Card, Input, Modal } from '@finance/ui';
 import { AlertTriangle, Download, Upload } from 'lucide-react';
-import { AssistantAvatarSettings } from './assistant-avatar-settings';
-import { AssistantPersonaSettings } from './assistant-persona-settings';
 import { useExportData, useImportData, useResetData } from './use-settings';
 
 /** Word the user must type to arm an irreversible action (reset, or replace import). */
@@ -98,10 +96,6 @@ export function SettingsView() {
         <h1 className="text-text text-lg font-semibold">Configurações</h1>
         <p className="text-text-muted text-sm">Gerencie os dados da sua conta.</p>
       </div>
-
-      <AssistantAvatarSettings />
-
-      <AssistantPersonaSettings />
 
       <Card className="flex flex-col gap-4 p-6">
         <div className="flex items-start gap-3">

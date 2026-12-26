@@ -109,7 +109,7 @@ describe('ChatController settings', () => {
     const service = { saveSettings: jest.fn().mockResolvedValue({}), resetSettings: jest.fn().mockResolvedValue({}) } as unknown as ChatService;
     const c = new ChatController(service);
     await c.saveSettings(user, { persona: 'oi' });
-    expect(service.saveSettings).toHaveBeenCalledWith(user, 'oi');
+    expect(service.saveSettings).toHaveBeenCalledWith(user, 'oi', undefined);
     await c.resetSettings(user);
     expect(service.resetSettings).toHaveBeenCalledWith(user);
   });

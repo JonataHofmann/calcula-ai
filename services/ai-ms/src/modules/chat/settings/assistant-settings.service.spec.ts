@@ -2,7 +2,7 @@ import { Logger } from '@nestjs/common';
 import type { Repository } from 'typeorm';
 import { PERSONA_MAX_CHARS } from '@finance/contracts';
 import type { AssistantSettingsEntity } from '../../../database/entities/assistant-settings.entity';
-import { DEFAULT_PERSONA } from '../prompts/finance-agent.prompt';
+import { CHAT_MODEL, DEFAULT_PERSONA } from '../prompts/finance-agent.prompt';
 import { AssistantSettingsService } from './assistant-settings.service';
 
 /** Repo em memória chaveado por userId (o InMemoryRepo genérico casa por `id`). */
@@ -35,7 +35,7 @@ function setup() {
 describe('AssistantSettingsService', () => {
   it('returns the default when nothing is saved', async () => {
     const { service } = setup();
-    expect(await service.get('u1')).toEqual({ persona: DEFAULT_PERSONA, isDefault: true, defaultPersona: DEFAULT_PERSONA });
+    expect(await service.get('u1')).toMatchObject({ persona: DEFAULT_PERSONA, isDefault: true, defaultPersona: DEFAULT_PERSONA, model: CHAT_MODEL });
   });
 
   it('saves a trimmed persona and reads it back', async () => {
@@ -97,5 +97,49 @@ describe('AssistantSettingsService', () => {
     const logged = spies.flatMap((s) => s.mock.calls).map((c) => String(c[0])).join('\n');
     expect(logged).not.toContain('SEGREDO-PERSONA');
     spies.forEach((s) => s.mockRestore());
+  });
+
+  describe('model', () => {
+    const OLD = process.env.AI_CHAT_MODELS;
+    beforeEach(() => {
+      process.env.AI_CHAT_MODELS = 'openai/gpt-x, anthropic/claude-y';
+    });
+    afterEach(() => {
+      if (OLD === undefined) delete process.env.AI_CHAT_MODELS;
+      else process.env.AI_CHAT_MODELS = OLD;
+    });
+
+    it('lists the allowlist and defaults to CHAT_MODEL', async () => {
+      const { service } = setup();
+      const s = await service.get('u1');
+      expect(s.availableModels).toEqual([CHAT_MODEL, 'openai/gpt-x', 'anthropic/claude-y']);
+      expect(s.model).toBe(CHAT_MODEL);
+    });
+
+    it('saves an allowed model, keeps the persona, and rejects others', async () => {
+      const { service } = setup();
+      await service.set('u1', 'Seja direto.');
+      const saved = await service.setModel('u1', 'openai/gpt-x');
+      expect(saved).toMatchObject({ model: 'openai/gpt-x', persona: 'Seja direto.' });
+      expect(await service.modelForPrompt('u1')).toBe('openai/gpt-x');
+      await expect(service.setModel('u1', 'evil/model')).rejects.toThrow('Modelo não disponível');
+      expect(await service.modelForPrompt('u1')).toBe('openai/gpt-x');
+    });
+
+    it('restoring the persona keeps the model, and the default model clears the row', async () => {
+      const { service, repo } = setup();
+      await service.set('u1', 'x');
+      await service.setModel('u1', 'openai/gpt-x');
+      expect((await service.reset('u1')).model).toBe('openai/gpt-x');
+      await service.setModel('u1', CHAT_MODEL);
+      expect(repo.rows.size).toBe(0);
+    });
+
+    it('falls back to the default when the saved model left the allowlist', async () => {
+      const { service } = setup();
+      await service.setModel('u1', 'openai/gpt-x');
+      process.env.AI_CHAT_MODELS = '';
+      expect(await service.modelForPrompt('u1')).toBe(CHAT_MODEL);
+    });
   });
 });

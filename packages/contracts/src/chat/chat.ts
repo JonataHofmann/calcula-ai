@@ -103,10 +103,20 @@ export const assistantSettingsSchema = z.object({
   isDefault: z.boolean(),
   /** Texto padrão, usado pela UI para "Restaurar padrão". */
   defaultPersona: z.string(),
+  /** Modelo efetivo do chat (o padrão do servidor se não houver escolha). */
+  model: z.string(),
+  defaultModel: z.string(),
+  /** Modelos que o usuário pode escolher (allowlist do servidor). */
+  availableModels: z.array(z.string()),
 });
 export type AssistantSettings = z.infer<typeof assistantSettingsSchema>;
 
-export const updateAssistantSettingsInputSchema = z.object({
-  persona: z.string().max(PERSONA_MAX_CHARS, `Máximo de ${PERSONA_MAX_CHARS} caracteres`),
-});
+export const updateAssistantSettingsInputSchema = z
+  .object({
+    persona: z.string().max(PERSONA_MAX_CHARS, `Máximo de ${PERSONA_MAX_CHARS} caracteres`).optional(),
+    model: z.string().min(1).max(100).optional(),
+  })
+  .refine((v) => v.persona !== undefined || v.model !== undefined, {
+    message: 'Informe persona ou model',
+  });
 export type UpdateAssistantSettingsInput = z.infer<typeof updateAssistantSettingsInputSchema>;

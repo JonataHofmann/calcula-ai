@@ -43,8 +43,12 @@ export class ChatService {
     return (this.settings as AssistantSettingsService).get(user.id);
   }
 
-  saveSettings(user: AuthenticatedUser, persona: string): Promise<AssistantSettings> {
-    return (this.settings as AssistantSettingsService).set(user.id, persona);
+  async saveSettings(user: AuthenticatedUser, persona?: string, model?: string): Promise<AssistantSettings> {
+    const settings = this.settings as AssistantSettingsService;
+    // Modelo primeiro: se estiver fora da allowlist (400), nada é gravado.
+    if (model !== undefined) await settings.setModel(user.id, model);
+    if (persona !== undefined) return settings.set(user.id, persona);
+    return settings.get(user.id);
   }
 
   resetSettings(user: AuthenticatedUser): Promise<AssistantSettings> {
@@ -114,6 +118,7 @@ export class ChatService {
     const state = new AgentState();
     let status: MessageStatus = 'complete';
     let errorCode: ChatErrorCode | null = null;
+    let model = CHAT_MODEL;
 
     try {
       emit({
@@ -134,8 +139,9 @@ export class ChatService {
         const history = await this.conversations.historyForModel(conversationId);
         // Persona do usuário a cada turno; falha de leitura nunca derruba o turno (cai no padrão).
         const persona = (await this.settings?.personaForPrompt(user.id)) ?? null;
+        model = (await this.settings?.modelForPrompt(user.id)) ?? CHAT_MODEL;
         await this.agent.run(
-          { history: history as never, ctx: { user, bearer, signal }, model: CHAT_MODEL, persona },
+          { history: history as never, ctx: { user, bearer, signal }, model, persona },
           state,
           (e) => emit(e),
         );
@@ -156,7 +162,7 @@ export class ChatService {
         content: state.text,
         status,
         toolsUsed: state.toolsUsed,
-        model: CHAT_MODEL,
+        model,
         promptTokens: state.promptTokens || null,
         completionTokens: state.completionTokens || null,
         errorCode,
@@ -173,7 +179,7 @@ export class ChatService {
       this.logger.log(
         `AI chat turn ${JSON.stringify({
           conversationId,
-          model: CHAT_MODEL,
+          model,
           status,
           promptTokens: state.promptTokens,
           completionTokens: state.completionTokens,

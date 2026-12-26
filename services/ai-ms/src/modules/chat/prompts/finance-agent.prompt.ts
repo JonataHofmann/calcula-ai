@@ -4,6 +4,15 @@ export const FINANCE_AGENT_PROMPT_VERSION = 'v1';
 /** Modelo do chat (9Router); trocável por env. */
 export const CHAT_MODEL = process.env.AI_CHAT_MODEL ?? 'gemini/gemini-3.5-flash-lite';
 
+/** Modelos que o usuário pode escolher (allowlist): o padrão + `AI_CHAT_MODELS` (separados por vírgula). */
+export function chatModelOptions(): string[] {
+  const extra = (process.env.AI_CHAT_MODELS ?? '')
+    .split(',')
+    .map((m) => m.trim())
+    .filter(Boolean);
+  return [...new Set([CHAT_MODEL, ...extra])];
+}
+
 /** Data de hoje (fuso America/Sao_Paulo) como YYYY-MM-DD — base para "este mês", "mês passado". */
 export function todayInSaoPaulo(now: Date = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(now);

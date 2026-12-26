@@ -5,6 +5,7 @@ import {
   Landmark,
   LayoutDashboard,
   Receipt,
+  SlidersHorizontal,
   Sparkles,
   Tags,
   TrendingDown,
@@ -31,5 +32,6 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Importar Fatura', href: '/importar-fatura', icon: FileUp },
   { label: 'Bancos', href: '/bancos', icon: Landmark },
   { label: 'Transações Importadas', href: '/transacoes-importadas', icon: FileClock },
+  { label: 'Configurações Globais', href: '/configuracoes-globais', icon: SlidersHorizontal },
   // { label: 'Configurações', href: '/configuracoes', icon: Settings },
 ];

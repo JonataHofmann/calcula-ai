@@ -61,6 +61,6 @@ describe('assistant settings', () => {
     expect(updateAssistantSettingsInputSchema.safeParse({}).success).toBe(false);
   });
   it('parses the settings output', () => {
-    expect(assistantSettingsSchema.parse({ persona: 'x', isDefault: true, defaultPersona: 'x' }).isDefault).toBe(true);
+    expect(assistantSettingsSchema.parse({ persona: 'x', isDefault: true, defaultPersona: 'x', model: 'm', defaultModel: 'm', availableModels: ['m'] }).isDefault).toBe(true);
   });
 });

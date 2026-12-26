@@ -11,9 +11,10 @@ const api = vi.hoisted(() => ({
 vi.mock('../ai/chat-settings-api', () => api);
 
 const DEFAULT = 'Seja acolhedor.';
+const MODEL = { model: 'm', defaultModel: 'm', availableModels: ['m'] };
 
 beforeEach(() => {
-  api.getAssistantSettings.mockResolvedValue({ persona: DEFAULT, isDefault: true, defaultPersona: DEFAULT });
+  api.getAssistantSettings.mockResolvedValue({ persona: DEFAULT, isDefault: true, defaultPersona: DEFAULT, ...MODEL });
 });
 afterEach(() => {
   cleanup();
@@ -42,7 +43,7 @@ describe('AssistantPersonaSettings', () => {
   });
 
   it('saves the edited persona and confirms', async () => {
-    api.saveAssistantSettings.mockResolvedValue({ persona: 'Seja direto.', isDefault: false, defaultPersona: DEFAULT });
+    api.saveAssistantSettings.mockResolvedValue({ persona: 'Seja direto.', isDefault: false, defaultPersona: DEFAULT, ...MODEL });
     renderIt();
     fireEvent.change(await box(), { target: { value: 'Seja direto.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
@@ -51,9 +52,9 @@ describe('AssistantPersonaSettings', () => {
   });
 
   it('restores the default and resets the draft', async () => {
-    api.getAssistantSettings.mockResolvedValue({ persona: 'Custom', isDefault: false, defaultPersona: DEFAULT });
+    api.getAssistantSettings.mockResolvedValue({ persona: 'Custom', isDefault: false, defaultPersona: DEFAULT, ...MODEL });
     api.resetAssistantSettings.mockImplementation(async () => {
-      api.getAssistantSettings.mockResolvedValue({ persona: DEFAULT, isDefault: true, defaultPersona: DEFAULT });
+      api.getAssistantSettings.mockResolvedValue({ persona: DEFAULT, isDefault: true, defaultPersona: DEFAULT, ...MODEL });
     });
     renderIt();
     expect(await box()).toHaveValue('Custom');

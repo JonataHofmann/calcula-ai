@@ -8,11 +8,6 @@ import { SettingsView } from './settings-view';
 const resetDataMock = vi.hoisted(() => vi.fn());
 
 vi.mock('./settings-api', () => ({ resetData: resetDataMock }));
-vi.mock('../ai/chat-settings-api', () => ({
-  getAssistantSettings: vi.fn().mockResolvedValue({ persona: 'padrão', isDefault: true, defaultPersona: 'padrão' }),
-  saveAssistantSettings: vi.fn(),
-  resetAssistantSettings: vi.fn(),
-}));
 
 afterEach(() => {
   cleanup();
