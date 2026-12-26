@@ -7,7 +7,7 @@
 
 ## T006 — Spike do gateway (tools/stream)
 - Script: `services/ai-ms/scripts/spike-router-tools.mjs`.
-- Resultado: **pendente** — 9Router local (`localhost:20128`) estava fora do ar em 2026-12-26.
+- Resultado (2026-12-26, 9Router no ar, `gemini/gemini-3.5-flash-lite`): **tools OK** (1 `tool_call` devolvido), **stream OK** (HTTP 200, SSE com `usage`; o gateway NÃO envia `[DONE]` — o parser trata fim de stream sem ele). **Decisão: tool calling nativo confirmado; fallback JSON-em-texto não é necessário.**
 - Até lá: `RouterAiProvider.chat()` é implementado e testado com fetch mockado; fallback JSON-em-texto documentado em `research.md` R2.
 
 ## Estado da implementação — US1 (2026-12-26)
@@ -62,3 +62,9 @@ TypeORM cria a tabela `migrations` dentro do schema `ai` antes da migration que 
 - `pnpm run dev`: web :3030, api :3031, bff :3032, ai-ms :3033 e banking-ms no ar, sem erros de compilação.
 - Fumaça: rotas novas respondem 401 sem token (ai-ms `/chat/conversations`, api `/transactions/summary`, `/cards/overview`, `/accounts/overview`, bff `/chat/conversations`); web `/assistente` redireciona ao login (307).
 - 9Router local (`:20128`) **fora do ar** → spike T006 e respostas reais do modelo ainda pendentes. Adicionadas ao `services/ai-ms/.env` (não versionado): `DATABASE_URL`, `API_URL`, `AI_CHAT_MODEL`.
+
+## Verificação real do provider + agente contra o 9Router (2026-12-26)
+Pergunta: "Quanto gastei com mercado em novembro de 2026?" (API financeira FALSA, gateway/modelo REAIS).
+- O modelo chamou `list_categories` → resolveu "Mercado" → chamou `get_spending_summary` com `categoryId` correto, `from/to=2026-11`, `type=expense` → respondeu **R$ 1.820,10 (34 lançamentos)**, citando o período e a categoria, exatamente o valor devolvido pela tool.
+- Streaming e tool_status funcionando; uso de tokens contabilizado.
+- **Observações de desempenho**: ~5,7k tokens de prompt por chamada (system prompt + 8 tool specs; `zod-to-json-schema` é verboso) → 17k prompt tokens numa pergunta com 2 tools; 1º `text_delta` em ~5,2 s com 2 rodadas de tools (SC-002 pede ≤3 s para o INÍCIO da resposta; o indicador `tool_status` aparece antes). Otimizações possíveis: enxugar descrições/JSON Schema das tools, evitar `list_categories` quando o nome já for conhecido, cache curto de categorias.

@@ -39,7 +39,7 @@ description: "Task list for Assistente Financeiro Familiar (Chat com IA)"
 - [X] T003 [P] Documentar em `services/ai-ms/.env.example` apenas as variáveis **novas** (`AI_CHAT_MODEL`, `DATABASE_URL`, `API_URL`, `CHAT_RATE_LIMIT_MAX`, `CHAT_RATE_LIMIT_WINDOW_SEC`) — `AI_ROUTER_URL/API_KEY` já existem (9Router em uso pela importação de fatura; **não** usar `AI_ASSISTANT_MODEL`, reservada ao 009-whatsapp) — e conferir `AI_MS_URL` em `services/bff/.env.example`
 - [X] T004 Rodar `pnpm install` e confirmar que `@finance/ai-ms` e `@finance/web` resolvem as novas deps
 - [X] T005 Confirmar a ordem de merge: a feature `009-whatsapp-integration` entra na `main` **antes** desta (ou rebasear `feature/financial-assistent` sobre ela) para reaproveitar `TransactionsService.summarize`, `toCents/fromCents` e evitar colisão de `modules/assistant`; registrar o resultado em `specs/010-family-finance-ai-chat/checklists/validation.md`
-- [ ] T006 [P] **Spike do gateway** (com o 9Router local no ar em `AI_ROUTER_URL`): script descartável `services/ai-ms/scripts/spike-router-tools.mjs` com 1 chamada com `tools` (`tool_calls` esperado) e 1 com `stream:true` (SSE `data:`/`[DONE]`) usando `AI_CHAT_MODEL`; registrar o resultado em `research.md` (R2) e decidir nativo vs. fallback JSON-em-texto **antes** de T017
+- [X] T006 [P] **Spike do gateway** (com o 9Router local no ar em `AI_ROUTER_URL`): script descartável `services/ai-ms/scripts/spike-router-tools.mjs` com 1 chamada com `tools` (`tool_calls` esperado) e 1 com `stream:true` (SSE `data:`/`[DONE]`) usando `AI_CHAT_MODEL`; registrar o resultado em `research.md` (R2) e decidir nativo vs. fallback JSON-em-texto **antes** de T017
 
 ---
 
