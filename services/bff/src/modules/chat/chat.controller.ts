@@ -9,11 +9,14 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Put,
   Req,
   Res,
 } from '@nestjs/common';
 import {
   sendMessageInputSchema,
+  updateAssistantSettingsInputSchema,
+  type AssistantSettings,
   type ConversationDetail,
   type ConversationSummary,
 } from '@finance/contracts';
@@ -26,6 +29,40 @@ type SessionRequest = Request & { session?: Session };
 
 function tokenOf(req: SessionRequest): string {
   return (req.session as Session).tokens.accessToken;
+}
+
+/** Configurações do assistente (persona). Controller próprio: rota `chat/settings`. */
+@Controller('chat/settings')
+export class ChatSettingsController {
+  private readonly logger = new Logger(ChatSettingsController.name);
+
+  constructor(private readonly service: ChatService) {}
+
+  @Get()
+  get(@Req() req: SessionRequest): Promise<AssistantSettings> {
+    this.logger.log('GET /chat/settings');
+    return this.service.getSettings(tokenOf(req));
+  }
+
+  @Put()
+  save(@Req() req: SessionRequest, @Body() body: unknown): Promise<AssistantSettings> {
+    const parsed = updateAssistantSettingsInputSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        code: 'VALIDATION',
+        message: parsed.error.issues[0]?.message ?? 'Instruções inválidas',
+      });
+    }
+    this.logger.log('PUT /chat/settings');
+    return this.service.saveSettings(tokenOf(req), parsed.data);
+  }
+
+  @Delete()
+  @HttpCode(204)
+  reset(@Req() req: SessionRequest): Promise<void> {
+    this.logger.log('DELETE /chat/settings');
+    return this.service.resetSettings(tokenOf(req));
+  }
 }
 
 @Controller('chat/conversations')

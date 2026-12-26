@@ -206,3 +206,30 @@ describe('ChatService', () => {
     expect(logged).not.toContain(TOKEN);
   });
 });
+
+describe('ChatService settings', () => {
+  const realFetch = global.fetch;
+  afterEach(() => {
+    global.fetch = realFetch;
+    jest.restoreAllMocks();
+  });
+
+  it('proxies GET/PUT/DELETE /chat/settings with the session Bearer', async () => {
+    const fetchMock = jest.fn().mockImplementation(async () => new Response('{}', { status: 200 }));
+    global.fetch = fetchMock as unknown as typeof fetch;
+    const service = new ChatService(new AiApiClient());
+
+    await service.getSettings(TOKEN);
+    await service.saveSettings(TOKEN, { persona: 'SEGREDO-NAO-LOGAR' });
+    fetchMock.mockImplementation(async () => new Response(null, { status: 204 }));
+    await service.resetSettings(TOKEN);
+
+    const calls = fetchMock.mock.calls;
+    expect(calls.map((c) => c[1].method)).toEqual(['GET', 'PUT', 'DELETE']);
+    calls.forEach((c) => {
+      expect(String(c[0])).toMatch(/\/chat\/settings$/);
+      expect(c[1].headers.Authorization).toBe(`Bearer ${TOKEN}`);
+    });
+    expect(JSON.parse(calls[1][1].body)).toEqual({ persona: 'SEGREDO-NAO-LOGAR' });
+  });
+});

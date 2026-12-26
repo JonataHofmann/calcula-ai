@@ -1,8 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type {
+  AssistantSettings,
   ConversationDetail,
   ConversationSummary,
   SendMessageInput,
+  UpdateAssistantSettingsInput,
 } from '@finance/contracts';
 import { AiApiClient } from '../../common/ai-api-client';
 
@@ -35,6 +37,19 @@ export class ChatService {
   private readonly logger = new Logger(ChatService.name);
 
   constructor(private readonly ai: AiApiClient) {}
+
+  getSettings(token: string): Promise<AssistantSettings> {
+    return this.ai.chatJson('GET', '/chat/settings', token);
+  }
+
+  /** Corpo (persona) repassado sem inspeção e nunca logado; validação fica no controller/ai-ms. */
+  saveSettings(token: string, body: UpdateAssistantSettingsInput): Promise<AssistantSettings> {
+    return this.ai.chatJson('PUT', '/chat/settings', token, body);
+  }
+
+  resetSettings(token: string): Promise<void> {
+    return this.ai.chatJson('DELETE', '/chat/settings', token);
+  }
 
   createConversation(token: string): Promise<ConversationSummary> {
     return this.ai.chatJson('POST', '/chat/conversations', token);
