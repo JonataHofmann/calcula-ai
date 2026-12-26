@@ -13,14 +13,16 @@ afterEach(() => window.localStorage.clear());
 
 describe('assistant avatar slice', () => {
   it('updates and resets', () => {
-    const s = assistantAvatarReducer(undefined, setAvatar({ icon: 'bot', color: 'rose' }));
-    expect(s).toEqual({ icon: 'bot', color: 'rose', image: null });
+    const config = { ...DEFAULT_AVATAR.config, hair: 'bob' as const, expression: 'sleepy' as const };
+    const s = assistantAvatarReducer(undefined, setAvatar({ config }));
+    expect(s.config.hair).toBe('bob');
     expect(assistantAvatarReducer(s, resetAvatar())).toEqual(DEFAULT_AVATAR);
   });
 
   it('persists and reads back; default clears storage', () => {
-    persistAvatar({ icon: 'leaf', color: 'emerald', image: null });
-    expect(readPersistedAvatar()).toEqual({ icon: 'leaf', color: 'emerald', image: null });
+    const next = { config: { ...DEFAULT_AVATAR.config, hair: 'braids' as const }, image: null };
+    persistAvatar(next);
+    expect(readPersistedAvatar()).toEqual(next);
     persistAvatar(DEFAULT_AVATAR);
     expect(window.localStorage.getItem(AVATAR_STORAGE_KEY)).toBeNull();
   });
@@ -28,7 +30,7 @@ describe('assistant avatar slice', () => {
   it('sanitizes tampered storage', () => {
     window.localStorage.setItem(
       AVATAR_STORAGE_KEY,
-      JSON.stringify({ icon: 'x', color: 'nope', image: 'javascript:alert(1)' }),
+      JSON.stringify({ config: { hair: 'x', background: 1 }, image: 'javascript:alert(1)' }),
     );
     expect(readPersistedAvatar()).toEqual(DEFAULT_AVATAR);
   });

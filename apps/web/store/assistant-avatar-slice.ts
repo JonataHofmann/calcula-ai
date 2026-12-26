@@ -1,29 +1,30 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
+import {
+  BACKGROUNDS,
+  EXPRESSIONS,
+  HAIRS,
+  SKINS,
+  TSHIRTS,
+  type AvatarConfig,
+} from 'pinecone-avatars';
 
-export const AVATAR_ICONS = ['sparkles', 'bot', 'brain', 'piggy-bank', 'wallet', 'lightbulb', 'heart', 'leaf'] as const;
-export type AvatarIcon = (typeof AVATAR_ICONS)[number];
-
-/** `primary` segue o tema; os demais são cores fixas. */
-export const AVATAR_COLORS = {
-  primary: null,
-  emerald: '#059669',
-  amber: '#d97706',
-  rose: '#e11d48',
-  sky: '#0284c7',
-  violet: '#7c3aed',
-  slate: '#475569',
-} as const;
-export type AvatarColor = keyof typeof AVATAR_COLORS;
-
-/** Preferência de UI só de cliente (por navegador): avatar do assistente. */
+/** Preferência de UI só de cliente (por navegador): avatar do assistente (pinecone-avatars). */
 export interface AssistantAvatarState {
-  icon: AvatarIcon;
-  color: AvatarColor;
-  /** Data URL (já reduzida) de uma imagem enviada; tem prioridade sobre o ícone. */
+  config: AvatarConfig;
+  /** Data URL (já reduzida) de uma imagem enviada; tem prioridade sobre o personagem. */
   image: string | null;
 }
 
-export const DEFAULT_AVATAR: AssistantAvatarState = { icon: 'sparkles', color: 'primary', image: null };
+export const DEFAULT_AVATAR: AssistantAvatarState = {
+  config: {
+    background: 'babyBlue',
+    skin: 'softPeach',
+    tshirt: 'blue',
+    expression: 'happy',
+    hair: 'shortBuzz',
+  },
+  image: null,
+};
 
 const slice = createSlice({
   name: 'assistantAvatar',
@@ -45,17 +46,28 @@ export function selectAvatar(state: { assistantAvatar?: AssistantAvatarState }):
   return state.assistantAvatar ?? DEFAULT_AVATAR;
 }
 
-export const AVATAR_STORAGE_KEY = 'finance.assistant.avatar';
+export const AVATAR_STORAGE_KEY = 'finance.assistant.avatar.v2';
+
+function pick<T extends string>(list: readonly T[], value: unknown, fallback: T): T {
+  return list.includes(value as T) ? (value as T) : fallback;
+}
 
 export function readPersistedAvatar(): AssistantAvatarState {
   try {
     const raw = window.localStorage.getItem(AVATAR_STORAGE_KEY);
     if (!raw) return DEFAULT_AVATAR;
-    const p = JSON.parse(raw) as Partial<AssistantAvatarState> | null;
+    const p = JSON.parse(raw) as { config?: Record<string, unknown>; image?: unknown } | null;
     if (!p || typeof p !== 'object') return DEFAULT_AVATAR;
+    const c = p.config ?? {};
+    const d = DEFAULT_AVATAR.config;
     return {
-      icon: (AVATAR_ICONS as readonly string[]).includes(p.icon as string) ? (p.icon as AvatarIcon) : 'sparkles',
-      color: p.color && p.color in AVATAR_COLORS ? p.color : 'primary',
+      config: {
+        background: pick(BACKGROUNDS, c.background, d.background),
+        skin: pick(SKINS, c.skin, d.skin),
+        tshirt: pick(TSHIRTS, c.tshirt, d.tshirt),
+        expression: pick(EXPRESSIONS, c.expression, d.expression),
+        hair: pick(HAIRS, c.hair, d.hair),
+      },
       image: typeof p.image === 'string' && p.image.startsWith('data:image/') ? p.image : null,
     };
   } catch {
@@ -65,11 +77,8 @@ export function readPersistedAvatar(): AssistantAvatarState {
 
 export function persistAvatar(avatar: AssistantAvatarState): void {
   try {
-    if (avatar.icon === 'sparkles' && avatar.color === 'primary' && !avatar.image) {
-      window.localStorage.removeItem(AVATAR_STORAGE_KEY);
-    } else {
-      window.localStorage.setItem(AVATAR_STORAGE_KEY, JSON.stringify(avatar));
-    }
+    if (avatar === DEFAULT_AVATAR) window.localStorage.removeItem(AVATAR_STORAGE_KEY);
+    else window.localStorage.setItem(AVATAR_STORAGE_KEY, JSON.stringify(avatar));
   } catch {
     /* storage indisponível ou cheio: a escolha vale só nesta sessão */
   }

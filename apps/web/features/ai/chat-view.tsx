@@ -175,7 +175,7 @@ function ChatPanel({ initialConversationId, onConversationCreated }: ChatPanelPr
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="border-border flex items-center gap-3 border-b px-4 py-3 md:px-5">
-        <AssistantAvatar className="h-9 w-9" />
+        <AssistantAvatar size={36} />
         <div className="min-w-0">
           <h1 className="text-text truncate text-base leading-tight font-semibold">Assistente</h1>
           <p className="text-text-muted truncate text-xs">

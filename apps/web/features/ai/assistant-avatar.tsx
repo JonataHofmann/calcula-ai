@@ -1,83 +1,36 @@
 'use client';
 
-import {
-  Bot,
-  Brain,
-  Heart,
-  Leaf,
-  Lightbulb,
-  PiggyBank,
-  Sparkles,
-  Wallet,
-  type LucideIcon,
-} from 'lucide-react';
+import { Avatar } from 'pinecone-avatars';
 import { cn } from '@finance/ui';
 import { useAppSelector } from '../../hooks/use-store';
-import {
-  AVATAR_COLORS,
-  selectAvatar,
-  type AssistantAvatarState,
-  type AvatarIcon,
-} from '../../store/assistant-avatar-slice';
-
-export const AVATAR_ICON_COMPONENTS: Record<AvatarIcon, LucideIcon> = {
-  sparkles: Sparkles,
-  bot: Bot,
-  brain: Brain,
-  'piggy-bank': PiggyBank,
-  wallet: Wallet,
-  lightbulb: Lightbulb,
-  heart: Heart,
-  leaf: Leaf,
-};
-
-export const AVATAR_ICON_LABELS: Record<AvatarIcon, string> = {
-  sparkles: 'Brilho',
-  bot: 'Robô',
-  brain: 'Cérebro',
-  'piggy-bank': 'Cofrinho',
-  wallet: 'Carteira',
-  lightbulb: 'Ideia',
-  heart: 'Coração',
-  leaf: 'Folha',
-};
+import { selectAvatar, type AssistantAvatarState } from '../../store/assistant-avatar-slice';
 
 export interface AvatarViewProps {
   avatar: AssistantAvatarState;
+  /** Lado em px. */
+  size?: number;
   className?: string;
 }
 
-/** Visual puro (preview nas configurações). */
-export function AvatarView({ avatar, className }: AvatarViewProps) {
-  if (avatar.image) {
-    return (
-      <img
-        src={avatar.image}
-        alt=""
-        aria-hidden="true"
-        className={cn('h-8 w-8 shrink-0 rounded-full object-cover', className)}
-      />
-    );
-  }
-  const Icon = AVATAR_ICON_COMPONENTS[avatar.icon];
-  const hex = AVATAR_COLORS[avatar.color];
+/** Visual puro (usado também na prévia das configurações). */
+export function AvatarView({ avatar, size = 32, className }: AvatarViewProps) {
   return (
     <span
       aria-hidden="true"
-      style={hex ? { backgroundColor: `${hex}26`, color: hex } : undefined}
-      className={cn(
-        'flex h-8 w-8 shrink-0 items-center justify-center rounded-full',
-        hex ? '' : 'bg-primary/10 text-primary',
-        className,
-      )}
+      style={{ width: size, height: size }}
+      className={cn('block shrink-0 overflow-hidden rounded-full [&>*]:block', className)}
     >
-      <Icon className="h-[50%] w-[50%]" />
+      {avatar.image ? (
+        <img src={avatar.image} alt="" className="h-full w-full object-cover" />
+      ) : (
+        <Avatar size={size} {...avatar.config} />
+      )}
     </span>
   );
 }
 
 /** Avatar do assistente conforme a preferência salva em Configurações. */
-export function AssistantAvatar({ className }: { className?: string }) {
+export function AssistantAvatar({ size = 32, className }: { size?: number; className?: string }) {
   const avatar = useAppSelector(selectAvatar);
-  return <AvatarView avatar={avatar} className={className} />;
+  return <AvatarView avatar={avatar} size={size} className={className} />;
 }

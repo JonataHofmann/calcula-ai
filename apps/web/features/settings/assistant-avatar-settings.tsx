@@ -1,22 +1,12 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { Button, Card, cn } from '@finance/ui';
+import { Button, Card } from '@finance/ui';
 import { ImagePlus, RotateCcw } from 'lucide-react';
+import { AvatarPicker } from 'pinecone-avatars';
 import { useAppDispatch, useAppSelector } from '../../hooks/use-store';
-import {
-  AVATAR_COLORS,
-  AVATAR_ICONS,
-  resetAvatar,
-  selectAvatar,
-  setAvatar,
-  type AvatarColor,
-} from '../../store/assistant-avatar-slice';
-import {
-  AVATAR_ICON_COMPONENTS,
-  AVATAR_ICON_LABELS,
-  AvatarView,
-} from '../ai/assistant-avatar';
+import { resetAvatar, selectAvatar, setAvatar } from '../../store/assistant-avatar-slice';
+import { AvatarView } from '../ai/assistant-avatar';
 import { useAvatarPersistence } from '../ai/use-avatar-persistence';
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
@@ -76,64 +66,22 @@ export function AssistantAvatarSettings() {
   return (
     <Card className="flex flex-col gap-5 p-6">
       <div className="flex items-start gap-4">
-        <AvatarView avatar={avatar} className="h-14 w-14" />
+        <AvatarView avatar={avatar} size={56} />
         <div>
           <p className="text-text text-sm font-semibold">Avatar do assistente</p>
           <p className="text-text-muted text-sm">
-            Personalize como o assistente aparece no chat. A escolha fica salva neste navegador.
+            Monte o personagem do assistente (fundo, cabelo, expressão e camiseta) ou use uma
+            imagem sua. A escolha fica salva neste navegador.
           </p>
         </div>
       </div>
 
-      <fieldset className="flex flex-col gap-2">
-        <legend className="text-text-muted mb-1 text-xs font-medium">Ícone</legend>
-        <div className="flex flex-wrap gap-2">
-          {AVATAR_ICONS.map((icon) => {
-            const Icon = AVATAR_ICON_COMPONENTS[icon];
-            const selected = !avatar.image && avatar.icon === icon;
-            return (
-              <button
-                key={icon}
-                type="button"
-                aria-label={AVATAR_ICON_LABELS[icon]}
-                aria-pressed={selected}
-                onClick={() => dispatch(setAvatar({ icon, image: null }))}
-                className={cn(
-                  'border-border text-text-muted hover:bg-surface-2 focus-visible:ring-focus-ring flex h-10 w-10 items-center justify-center rounded-xl border transition-colors focus-visible:ring-2 focus-visible:outline-none',
-                  selected && 'border-primary text-primary bg-primary/10',
-                )}
-              >
-                <Icon className="h-5 w-5" aria-hidden="true" />
-              </button>
-            );
-          })}
-        </div>
-      </fieldset>
-
-      <fieldset className="flex flex-col gap-2">
-        <legend className="text-text-muted mb-1 text-xs font-medium">Cor</legend>
-        <div className="flex flex-wrap gap-2">
-          {(Object.keys(AVATAR_COLORS) as AvatarColor[]).map((color) => {
-            const hex = AVATAR_COLORS[color];
-            const selected = !avatar.image && avatar.color === color;
-            return (
-              <button
-                key={color}
-                type="button"
-                aria-label={color === 'primary' ? 'Cor do tema' : `Cor ${color}`}
-                aria-pressed={selected}
-                onClick={() => dispatch(setAvatar({ color, image: null }))}
-                style={hex ? { backgroundColor: hex } : undefined}
-                className={cn(
-                  'focus-visible:ring-focus-ring h-7 w-7 rounded-full ring-offset-2 transition focus-visible:ring-2 focus-visible:outline-none',
-                  hex ? '' : 'bg-primary',
-                  selected ? 'ring-text ring-2' : 'hover:scale-110',
-                )}
-              />
-            );
-          })}
-        </div>
-      </fieldset>
+      <div className="flex justify-center">
+        <AvatarPicker
+          value={avatar.config}
+          onChange={(config) => dispatch(setAvatar({ config, image: null }))}
+        />
+      </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <input

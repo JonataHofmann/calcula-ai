@@ -25,7 +25,7 @@ export interface SuggestedPromptsProps {
 export function SuggestedPrompts({ onPick, disabled }: SuggestedPromptsProps) {
   return (
     <div className="mx-auto flex max-w-2xl flex-col items-center gap-6 px-4 py-10 text-center">
-      <AssistantAvatar className="h-14 w-14" />
+      <AssistantAvatar size={64} />
       <div className="space-y-1">
         <h2 className="text-text text-xl font-semibold">Como posso ajudar com suas finanças?</h2>
         <p className="text-text-muted text-sm">
