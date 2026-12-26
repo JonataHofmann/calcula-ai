@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  assistantActionSchema,
   chatMessageSchema,
   chatStreamEventSchema,
   conversationDetailSchema,
@@ -61,6 +62,37 @@ describe('assistant settings', () => {
     expect(updateAssistantSettingsInputSchema.safeParse({}).success).toBe(false);
   });
   it('parses the settings output', () => {
-    expect(assistantSettingsSchema.parse({ persona: 'x', isDefault: true, defaultPersona: 'x', model: 'm', defaultModel: 'm', availableModels: ['m'] }).isDefault).toBe(true);
+    expect(assistantSettingsSchema.parse({ persona: 'x', isDefault: true, defaultPersona: 'x', model: 'm', defaultModel: 'm', availableModels: ['m'], actionsEnabled: false, confirmBeforeAction: true }).isDefault).toBe(true);
+  });
+  it('accepts the action flags alone and still rejects an empty update', () => {
+    expect(updateAssistantSettingsInputSchema.safeParse({ actionsEnabled: true }).success).toBe(true);
+    expect(updateAssistantSettingsInputSchema.safeParse({ confirmBeforeAction: false }).success).toBe(true);
+    expect(updateAssistantSettingsInputSchema.safeParse({ actionsEnabled: 'yes' }).success).toBe(false);
+  });
+});
+
+describe('assistant actions', () => {
+  const action = {
+    id: '00000000-0000-4000-8000-000000000001',
+    kind: 'create_transaction',
+    status: 'pending',
+    title: 'Criar despesa',
+    fields: [{ label: 'Valor', value: 'R$ 10,00' }],
+    resultMessage: null,
+    createdAt: '2026-12-26T10:00:00.000Z',
+  };
+  it('parses an action_proposal stream event', () => {
+    expect(chatStreamEventSchema.safeParse({ type: 'action_proposal', action }).success).toBe(true);
+  });
+  it('rejects unknown kinds/statuses and defaults message.actions to []', () => {
+    expect(chatStreamEventSchema.safeParse({ type: 'action_proposal', action: { ...action, kind: 'delete_everything' } }).success).toBe(false);
+    expect(chatStreamEventSchema.safeParse({ type: 'action_proposal', action: { ...action, status: 'done' } }).success).toBe(false);
+    const message = chatMessageSchema.parse({
+      id: action.id, role: 'assistant', content: 'x', status: 'complete', errorCode: null, toolsUsed: [], createdAt: action.createdAt,
+    });
+    expect(message.actions).toEqual([]);
+  });
+  it('never exposes ids/payload of the target entity in the action view', () => {
+    expect(Object.keys(assistantActionSchema.shape).some((k) => /payload|request|body|userid/i.test(k))).toBe(false);
   });
 });

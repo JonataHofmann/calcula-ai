@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import type { AssistantAction } from '@finance/contracts';
 import { newIdempotencyKey } from '../../services/api-client';
 import {
   ChatApiError,
@@ -29,6 +30,10 @@ const TOOL_LABELS: Record<string, string> = {
   list_categories: 'consultando suas categorias…',
   get_card_overview: 'consultando seus cartões…',
   get_account_overview: 'consultando suas contas…',
+  create_transaction: 'preparando o lançamento…',
+  create_category: 'preparando a categoria…',
+  create_account: 'preparando a conta…',
+  create_credit_card: 'preparando o cartão…',
 };
 
 export function toolLabel(tool: string): string {
@@ -95,6 +100,8 @@ export function useChatStream({ resolveConversationId }: UseChatStreamOptions) {
   const [status, setStatus] = useState<ChatStreamStatus>('idle');
   const [text, setText] = useState('');
   const [activeTool, setActiveTool] = useState<string | null>(null);
+  /** Ações propostas neste turno (cards) — antes de a mensagem do assistente ser gravada/recarregada. */
+  const [actions, setActions] = useState<AssistantAction[]>([]);
   const [pending, setPending] = useState<PendingRequest | null>(null);
   const [error, setError] = useState<ChatStreamError | null>(null);
 
@@ -114,6 +121,7 @@ export function useChatStream({ resolveConversationId }: UseChatStreamOptions) {
     setError(null);
     setText('');
     setActiveTool(null);
+    setActions([]);
 
     let ended = false;
     let conversationId = request.conversationId;
@@ -126,6 +134,7 @@ export function useChatStream({ resolveConversationId }: UseChatStreamOptions) {
       requestRef.current = null;
       setPending(null);
       setText('');
+      setActions([]);
       setActiveTool(null);
       setStatus('idle');
     };
@@ -156,6 +165,9 @@ export function useChatStream({ resolveConversationId }: UseChatStreamOptions) {
             break;
           case 'tool_status':
             setActiveTool(event.status === 'start' ? event.tool : null);
+            break;
+          case 'action_proposal':
+            setActions((prev) => [...prev.filter((a) => a.id !== event.action.id), event.action]);
             break;
           case 'message_end':
             ended = true;
@@ -202,6 +214,7 @@ export function useChatStream({ resolveConversationId }: UseChatStreamOptions) {
     status,
     isStreaming: status === 'streaming',
     text,
+    actions,
     toolLabel: activeTool ? toolLabel(activeTool) : null,
     pending,
     error,

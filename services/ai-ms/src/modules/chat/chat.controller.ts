@@ -15,7 +15,7 @@ import {
   Res,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { sendMessageInputSchema, updateAssistantSettingsInputSchema, type AssistantSettings, type AuthenticatedUser, type ConversationDetail, type ConversationSummary } from '@finance/contracts';
+import { sendMessageInputSchema, updateAssistantSettingsInputSchema, type AssistantAction, type AssistantSettings, type AuthenticatedUser, type ConversationDetail, type ConversationSummary } from '@finance/contracts';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ChatService } from './chat.service';
 import { endSse, startHeartbeat, startSse, writeEvent } from './sse';
@@ -47,7 +47,7 @@ export class ChatController {
       });
     }
     this.logger.log('PUT /chat/settings');
-    return this.chat.saveSettings(user, parsed.data.persona, parsed.data.model);
+    return this.chat.saveSettings(user, parsed.data);
   }
 
   @Delete('settings')
@@ -55,6 +55,27 @@ export class ChatController {
   async resetSettings(@CurrentUser() user: AuthenticatedUser): Promise<void> {
     this.logger.log('DELETE /chat/settings');
     await this.chat.resetSettings(user);
+  }
+
+  // Confirmar/cancelar ação proposta pelo assistente. Só o id trafega: o conteúdo da ação foi
+  // montado e gravado pelo servidor. Nunca loga corpo.
+  @Post('actions/:id/confirm')
+  @HttpCode(200)
+  async confirmAction(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: Request,
+  ): Promise<AssistantAction> {
+    this.logger.log('POST /chat/actions/:id/confirm');
+    const bearer = (req.headers.authorization ?? '').replace(/^Bearer\s+/i, '');
+    return this.chat.confirmAction(user, id, bearer);
+  }
+
+  @Post('actions/:id/cancel')
+  @HttpCode(200)
+  cancelAction(@CurrentUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string): Promise<AssistantAction> {
+    this.logger.log('POST /chat/actions/:id/cancel');
+    return this.chat.cancelAction(user, id);
   }
 
   @Get('conversations')

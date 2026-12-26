@@ -142,4 +142,43 @@ describe('AssistantSettingsService', () => {
       expect(await service.modelForPrompt('u1')).toBe(CHAT_MODEL);
     });
   });
+
+  describe('action flags', () => {
+    it('default: actions off, confirmation on', async () => {
+      const { service } = setup();
+      expect(await service.get('u1')).toMatchObject({ actionsEnabled: false, confirmBeforeAction: true });
+      expect(await service.actionsForTurn('u1')).toEqual({ enabled: false, confirmBefore: true });
+    });
+
+    it('turns actions on/off and the confirmation independently, keeping persona/model', async () => {
+      const { service, repo } = setup();
+      await service.set('u1', 'Seja direto.');
+      expect(await service.setActions('u1', { actionsEnabled: true })).toMatchObject({ actionsEnabled: true, confirmBeforeAction: true, persona: 'Seja direto.' });
+      expect(await service.setActions('u1', { confirmBeforeAction: false })).toMatchObject({ actionsEnabled: true, confirmBeforeAction: false });
+      expect(await service.actionsForTurn('u1')).toEqual({ enabled: true, confirmBefore: false });
+      // Restaurar a persona não mexe nas ações.
+      expect(await service.reset('u1')).toMatchObject({ isDefault: true, actionsEnabled: true, confirmBeforeAction: false });
+      expect(repo.rows.has('u1')).toBe(true);
+    });
+
+    it('everything back to default removes the row', async () => {
+      const { service, repo } = setup();
+      await service.setActions('u1', { actionsEnabled: true });
+      await service.setActions('u1', { actionsEnabled: false });
+      expect(repo.rows.has('u1')).toBe(false);
+    });
+
+    it('is fail-safe: if the read fails, actions are OFF', async () => {
+      const { service, repo } = setup();
+      await service.setActions('u1', { actionsEnabled: true });
+      repo.failReads = true;
+      expect(await service.actionsForTurn('u1')).toEqual({ enabled: false, confirmBefore: true });
+    });
+
+    it('isolates users', async () => {
+      const { service } = setup();
+      await service.setActions('u1', { actionsEnabled: true, confirmBeforeAction: false });
+      expect(await service.actionsForTurn('u2')).toEqual({ enabled: false, confirmBefore: true });
+    });
+  });
 });

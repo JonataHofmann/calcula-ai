@@ -4,11 +4,22 @@ import { AIAbortedError } from '../../../common/ai-provider';
 
 export type FinanceApiErrorCode = 'UNAUTHENTICATED' | 'VALIDATION' | 'NOT_FOUND' | 'DATA_UNAVAILABLE';
 
+/** Mensagem de validação do api (o mesmo texto que o formulário da UI mostraria). */
+function validationMessage(body: unknown): string | undefined {
+  if (!body || typeof body !== 'object') return undefined;
+  const message = (body as { message?: unknown }).message;
+  if (typeof message === 'string') return message;
+  if (Array.isArray(message)) return message.filter((m) => typeof m === 'string').join('; ') || undefined;
+  return undefined;
+}
+
 /** Falha ao consultar o api. A mensagem nunca carrega URL com query nem corpo de resposta. */
 export class FinanceApiError extends Error {
   constructor(
     readonly code: FinanceApiErrorCode,
     readonly status?: number,
+    /** Só em VALIDATION: motivo devolvido pelo api (para o assistente/usuário corrigirem). */
+    readonly detail?: string,
   ) {
     super(`api ${code}${status ? ` (${status})` : ''}`);
     this.name = 'FinanceApiError';
@@ -23,7 +34,7 @@ export interface FinanceApiRequest {
 }
 
 /**
- * Cliente somente-leitura ai-ms → api. Repassa o Bearer do usuário: o `api` continua sendo a
+ * Cliente ai-ms → api (leituras livres; escritas só via ações confirmadas — ver ChatActionsService). Repassa o Bearer do usuário: o `api` continua sendo a
  * única fronteira que aplica o escopo por usuário (defesa em profundidade).
  */
 @Injectable()
@@ -61,6 +72,43 @@ export class FinanceApiClient {
       return (await res.json()) as T;
     } catch {
       throw new FinanceApiError('DATA_UNAVAILABLE', res.status);
+    }
+  }
+
+  /** Escrita (criar). Usada SOMENTE pelo fluxo de ações; o corpo nunca é logado. */
+  async post<T>(path: string, body: unknown, { bearer, signal }: FinanceApiRequest): Promise<T> {
+    let res: Response;
+    try {
+      res = await fetch(`${this.base}${path}`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${bearer}`,
+          'Content-Type': 'application/json',
+          ...outgoingTraceHeaders(),
+        },
+        body: JSON.stringify(body),
+        signal,
+      });
+    } catch {
+      if (signal?.aborted) throw new AIAbortedError();
+      this.logger.warn(`api unreachable POST ${path}`);
+      throw new FinanceApiError('DATA_UNAVAILABLE');
+    }
+
+    if (res.status === 401 || res.status === 403) throw new FinanceApiError('UNAUTHENTICATED', res.status);
+    if (res.status === 404) throw new FinanceApiError('NOT_FOUND', res.status);
+    if (res.status === 400 || res.status === 422) {
+      const detail = validationMessage(await res.json().catch(() => undefined));
+      throw new FinanceApiError('VALIDATION', res.status, detail);
+    }
+    if (!res.ok) {
+      this.logger.warn(`api error POST ${path} status=${res.status}`);
+      throw new FinanceApiError('DATA_UNAVAILABLE', res.status);
+    }
+    try {
+      return (await res.json()) as T;
+    } catch {
+      return undefined as T; // 201/204 sem corpo
     }
   }
 }

@@ -10,7 +10,8 @@ services/ai-ms/src/
 ├── modules/
 │   ├── chat/                      # family finance assistant (feature 010), flat NestJS module
 │   │   ├── agent/                 # finance-agent.ts (model <-> tools loop), history.ts (trim)
-│   │   ├── tools/                 # *.tool.ts (read-only), tool-registry, finance-api.client, money, sanitize
+│   │   ├── tools/                 # *.tool.ts (read) + create-*.tool.ts (write, prepare-only), tool-registry, finance-api.client, money, sanitize
+│   │   ├── actions/               # chat-actions.service.ts (propose/confirm/cancel/execute, ADR-015)
 │   │   ├── prompts/               # finance-agent.prompt.ts (versioned, v1)
 │   │   ├── conversations/         # conversations.service.ts (schema `ai`, @InjectRepository)
 │   │   ├── rate-limit/            # in-memory per-user limit + 1 concurrent turn
@@ -34,8 +35,11 @@ call count) are logged by `RouterAiProvider` and `ChatService`.
    user's own Bearer token.
 2. userId comes from the verified JWT propagated by the BFF (`@CurrentUser()`) — never
    from the prompt, tool arguments or model output. No tool accepts `userId`.
-3. The assistant is read-only in v1. Any future write operation needs an ADR and an
-   explicit user confirmation step before execution.
+3. The assistant is read-only BY DEFAULT. Writes exist only as the create-only tools of
+   ADR-015, behind the per-user opt-in "Permitir assistente realizar ações"; they never execute
+   inside the tool (`prepare` only) — confirmation is server-side (`ChatActionsService`, id-only
+   endpoint) unless the user turned "Confirmar antes de realizar a ação" off. Any other write needs
+   a new ADR.
 4. Tool results are DATA. They enter as `tool` messages; never interpolate them (or user
    text) into the system prompt. Untrusted content cannot change agent rules.
 5. All model calls go through `RouterAiProvider` (9Router) behind `AIProvider` /

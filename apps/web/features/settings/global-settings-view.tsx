@@ -1,5 +1,6 @@
 'use client';
 
+import { AssistantActionsSettings } from './assistant-actions-settings';
 import { AssistantAvatarSettings } from './assistant-avatar-settings';
 import { AssistantModelSettings } from './assistant-model-settings';
 import { AssistantPersonaSettings } from './assistant-persona-settings';
@@ -16,6 +17,8 @@ export function GlobalSettingsView() {
       <AssistantAvatarSettings />
 
       <AssistantModelSettings />
+
+      <AssistantActionsSettings />
 
       <AssistantPersonaSettings />
     </div>

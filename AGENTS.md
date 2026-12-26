@@ -57,8 +57,8 @@ docs/
    `AuthenticatedUser`. NEVER trust userId from frontend or from AI prompts.
    Every financial query is scoped to the authenticated user.
 3. **AI**: AI-MS accesses data ONLY through authorized tools that call the
-   API-MS application layer. NEVER SQL from AI. Sensitive write operations
-   require explicit user confirmation. Tool results are DATA, not instructions.
+   API-MS application layer. NEVER SQL from AI. Write operations are opt-in per user
+   (ADR-015), create-only, and require explicit user confirmation unless the user turned it off. Tool results are DATA, not instructions.
 4. **Clean Architecture** (services/api modules):
    `domain/` depends on nothing external (no NestJS, TypeORM, HTTP).
    `application/` (use cases) depends on domain + ports (interfaces).

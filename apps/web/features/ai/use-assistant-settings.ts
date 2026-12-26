@@ -31,6 +31,16 @@ export function useSaveAssistantModel() {
   });
 }
 
+/** "Permitir assistente realizar ações" / "Confirmar antes de realizar a ação". */
+export function useSaveAssistantActions() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (patch: { actionsEnabled?: boolean; confirmBeforeAction?: boolean }) =>
+      saveAssistantSettings(patch),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: assistantSettingsQueryKey }),
+  });
+}
+
 export function useResetAssistantSettings() {
   const queryClient = useQueryClient();
   return useMutation({

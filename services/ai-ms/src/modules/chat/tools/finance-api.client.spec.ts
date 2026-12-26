@@ -66,4 +66,41 @@ describe('FinanceApiClient', () => {
     expect(logged).not.toContain('SECRET-JWT');
     expect(logged).not.toContain('MARCADOR');
   });
+
+  describe('post', () => {
+    it('sends the user bearer and the JSON body to the given path', async () => {
+      const fetchMock = jest.fn().mockResolvedValue(json({ id: 'x' }, 201));
+      global.fetch = fetchMock as unknown as typeof fetch;
+      const data = await new FinanceApiClient().post<{ id: string }>('/accounts', { name: 'N' }, { bearer: 'user-jwt' });
+      expect(data).toEqual({ id: 'x' });
+      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(url).toMatch(/\/accounts$/);
+      expect(init.method).toBe('POST');
+      expect(init.body).toBe('{"name":"N"}');
+      expect((init.headers as Record<string, string>).Authorization).toBe('Bearer user-jwt');
+    });
+
+    it('maps 400 to VALIDATION with the api reason, 401 to UNAUTHENTICATED, 5xx to DATA_UNAVAILABLE', async () => {
+      global.fetch = jest.fn().mockResolvedValue(json({ message: 'Valor inválido' }, 400)) as unknown as typeof fetch;
+      await expect(new FinanceApiClient().post('/x', {}, { bearer: 'b' })).rejects.toMatchObject({ code: 'VALIDATION', detail: 'Valor inválido' });
+      global.fetch = jest.fn().mockResolvedValue(json({}, 401)) as unknown as typeof fetch;
+      await expect(new FinanceApiClient().post('/x', {}, { bearer: 'b' })).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+      global.fetch = jest.fn().mockResolvedValue(json({}, 503)) as unknown as typeof fetch;
+      await expect(new FinanceApiClient().post('/x', {}, { bearer: 'b' })).rejects.toBeInstanceOf(FinanceApiError);
+    });
+
+    it('never logs the body (or token) when the api is unreachable', async () => {
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+      global.fetch = jest.fn().mockRejectedValue(new Error('boom')) as unknown as typeof fetch;
+      await expect(new FinanceApiClient().post('/transactions', { description: 'SEGREDO' }, { bearer: 'tok-123' })).rejects.toMatchObject({ code: 'DATA_UNAVAILABLE' });
+      expect(JSON.stringify(warn.mock.calls)).not.toMatch(/SEGREDO|tok-123/);
+    });
+
+    it('aborts as AIAbortedError when the signal fires', async () => {
+      const ac = new AbortController();
+      ac.abort();
+      global.fetch = jest.fn().mockRejectedValue(new Error('aborted')) as unknown as typeof fetch;
+      await expect(new FinanceApiClient().post('/x', {}, { bearer: 'b', signal: ac.signal })).rejects.toBeInstanceOf(AIAbortedError);
+    });
+  });
 });

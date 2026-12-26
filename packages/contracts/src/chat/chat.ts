@@ -46,6 +46,38 @@ export const toolUsageSchema = z.object({
 });
 export type ToolUsage = z.infer<typeof toolUsageSchema>;
 
+// ── Ações do assistente (criar despesa/receita/categoria/conta/cartão) ───────────
+/** Ferramentas de escrita do assistente (nome = identificador estável). */
+export const assistantActionKindSchema = z.enum([
+  'create_transaction',
+  'create_category',
+  'create_account',
+  'create_credit_card',
+]);
+export type AssistantActionKind = z.infer<typeof assistantActionKindSchema>;
+
+/**
+ * pending = aguardando o usuário confirmar; confirmed = executada; cancelled = recusada pelo
+ * usuário; failed = tentativa de execução falhou; expired = confirmação não chegou a tempo.
+ */
+export const assistantActionStatusSchema = z.enum(['pending', 'confirmed', 'cancelled', 'failed', 'expired']);
+export type AssistantActionStatus = z.infer<typeof assistantActionStatusSchema>;
+
+/** Ação proposta/executada exibida no chat. Só texto de apresentação — nunca ids nem payload. */
+export const assistantActionSchema = z.object({
+  id: z.string().uuid(),
+  kind: assistantActionKindSchema,
+  status: assistantActionStatusSchema,
+  /** Ex.: "Criar despesa". */
+  title: z.string(),
+  /** Pares rótulo/valor já formatados (pt-BR) para o usuário conferir. */
+  fields: z.array(z.object({ label: z.string(), value: z.string() })),
+  /** Resultado legível (sucesso ou motivo da falha); null enquanto pendente/cancelada. */
+  resultMessage: z.string().nullable(),
+  createdAt: isoInstant,
+});
+export type AssistantAction = z.infer<typeof assistantActionSchema>;
+
 export const chatMessageSchema = z.object({
   id: z.string().uuid(),
   role: z.enum(['user', 'assistant']),
@@ -53,6 +85,8 @@ export const chatMessageSchema = z.object({
   status: messageStatusSchema,
   errorCode: chatErrorCodeSchema.nullable(),
   toolsUsed: z.array(toolUsageSchema),
+  /** Ações que o assistente propôs/executou neste turno (vazio na maioria das mensagens). */
+  actions: z.array(assistantActionSchema).default([]),
   createdAt: isoInstant,
 });
 export type ChatMessage = z.infer<typeof chatMessageSchema>;
@@ -79,6 +113,8 @@ export const chatStreamEventSchema = z.discriminatedUnion('type', [
     tool: z.string(),
     status: z.enum(['start', 'done', 'error']),
   }),
+  /** Ação proposta (aguardando confirmação) ou já executada, para o card no chat. */
+  z.object({ type: z.literal('action_proposal'), action: assistantActionSchema }),
   z.object({
     type: z.literal('message_end'),
     status: messageStatusSchema,
@@ -108,6 +144,10 @@ export const assistantSettingsSchema = z.object({
   defaultModel: z.string(),
   /** Modelos que o usuário pode escolher (allowlist do servidor). */
   availableModels: z.array(z.string()),
+  /** "Permitir assistente realizar ações": liga as ferramentas de escrita. Padrão: desligado. */
+  actionsEnabled: z.boolean(),
+  /** "Confirmar antes de realizar a ação": mostra um resumo e espera o usuário. Padrão: ligado. */
+  confirmBeforeAction: z.boolean(),
 });
 export type AssistantSettings = z.infer<typeof assistantSettingsSchema>;
 
@@ -115,8 +155,15 @@ export const updateAssistantSettingsInputSchema = z
   .object({
     persona: z.string().max(PERSONA_MAX_CHARS, `Máximo de ${PERSONA_MAX_CHARS} caracteres`).optional(),
     model: z.string().min(1).max(100).optional(),
+    actionsEnabled: z.boolean().optional(),
+    confirmBeforeAction: z.boolean().optional(),
   })
-  .refine((v) => v.persona !== undefined || v.model !== undefined, {
-    message: 'Informe persona ou model',
-  });
+  .refine(
+    (v) =>
+      v.persona !== undefined ||
+      v.model !== undefined ||
+      v.actionsEnabled !== undefined ||
+      v.confirmBeforeAction !== undefined,
+    { message: 'Informe ao menos um campo para alterar' },
+  );
 export type UpdateAssistantSettingsInput = z.infer<typeof updateAssistantSettingsInputSchema>;

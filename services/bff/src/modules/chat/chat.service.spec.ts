@@ -233,3 +233,15 @@ describe('ChatService settings', () => {
     expect(JSON.parse(calls[1][1].body)).toEqual({ persona: 'SEGREDO-NAO-LOGAR' });
   });
 });
+
+describe('ChatService actions proxy', () => {
+  it('confirm/cancel forward only the action id and the session token', async () => {
+    const chatJson = jest.fn().mockResolvedValue({ id: 'a', status: 'confirmed' });
+    const service = new ChatService({ chatJson } as unknown as AiApiClient);
+    const id = '9b2f4c1e-1111-4222-8333-444455556666';
+    await service.confirmAction(TOKEN, id);
+    await service.cancelAction(TOKEN, id);
+    expect(chatJson).toHaveBeenNthCalledWith(1, 'POST', `/chat/actions/${id}/confirm`, TOKEN);
+    expect(chatJson).toHaveBeenNthCalledWith(2, 'POST', `/chat/actions/${id}/cancel`, TOKEN);
+  });
+});

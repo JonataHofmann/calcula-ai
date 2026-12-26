@@ -43,7 +43,7 @@ function oldDetail(): ConversationDetail {
         content: 'Quais cartões têm fatura aberta?',
         status: 'complete',
         errorCode: null,
-        toolsUsed: [],
+        toolsUsed: [], actions: [],
         createdAt: '2026-12-10T10:00:00.000Z',
       },
       {
@@ -52,7 +52,7 @@ function oldDetail(): ConversationDetail {
         content: 'Você tem duas faturas em aberto.',
         status: 'complete',
         errorCode: null,
-        toolsUsed: [],
+        toolsUsed: [], actions: [],
         createdAt: '2026-12-10T10:00:01.000Z',
       },
     ],

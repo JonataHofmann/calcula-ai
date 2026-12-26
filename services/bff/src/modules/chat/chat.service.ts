@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type {
+  AssistantAction,
   AssistantSettings,
   ConversationDetail,
   ConversationSummary,
@@ -45,6 +46,15 @@ export class ChatService {
   /** Corpo (persona) repassado sem inspeção e nunca logado; validação fica no controller/ai-ms. */
   saveSettings(token: string, body: UpdateAssistantSettingsInput): Promise<AssistantSettings> {
     return this.ai.chatJson('PUT', '/chat/settings', token, body);
+  }
+
+  /** Confirmar/cancelar ação proposta pelo assistente. Só o id trafega; o ai-ms detém o conteúdo. */
+  confirmAction(token: string, id: string): Promise<AssistantAction> {
+    return this.ai.chatJson('POST', `/chat/actions/${id}/confirm`, token);
+  }
+
+  cancelAction(token: string, id: string): Promise<AssistantAction> {
+    return this.ai.chatJson('POST', `/chat/actions/${id}/cancel`, token);
   }
 
   resetSettings(token: string): Promise<void> {

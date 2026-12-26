@@ -142,9 +142,15 @@ describe('structural guarantees', () => {
     },
   );
 
-  it('the catalog is read-only: no tool name suggests a write', () => {
+  it('by default the catalog is read-only: no tool name suggests a write', () => {
     const names = registry.specs().map((s) => s.name);
     expect(names.some((n) => /create|update|delete|remove|pay|transfer|insert|write|set_/.test(n))).toBe(false);
+  });
+
+  it('even with actions on, writes are limited to create_* (never update/delete/pay/transfer)', () => {
+    const names = registry.specs({ includeWrite: true }).map((s) => s.name);
+    expect(names.filter((n) => /create/.test(n)).sort()).toEqual(['create_account', 'create_category', 'create_credit_card', 'create_transaction']);
+    expect(names.some((n) => /update|delete|remove|pay|transfer|insert|write|set_/.test(n))).toBe(false);
   });
 
   it('SQL/path-looking arguments are only ever URL-encoded query params (the api path is fixed)', async () => {

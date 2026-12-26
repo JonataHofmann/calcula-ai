@@ -1,9 +1,11 @@
 import { z } from 'zod';
 import {
+  assistantActionSchema,
   chatErrorCodeSchema,
   chatStreamEventSchema,
   conversationDetailSchema,
   conversationSummarySchema,
+  type AssistantAction,
   type ChatErrorCode,
   type ChatStreamEvent,
   type ConversationDetail,
@@ -46,6 +48,17 @@ export async function deleteConversation(id: string): Promise<void> {
 export async function getConversation(id: string): Promise<ConversationDetail> {
   const data = await apiFetch<unknown>(`/chat/conversations/${encodeURIComponent(id)}`);
   return conversationDetailSchema.parse(data);
+}
+
+/** Usuário confirmou a ação proposta pelo assistente (o servidor executa com o token dele). */
+export async function confirmAssistantAction(id: string): Promise<AssistantAction> {
+  const data = await apiFetch<unknown>(`/chat/actions/${encodeURIComponent(id)}/confirm`, { method: 'POST' });
+  return assistantActionSchema.parse(data);
+}
+
+export async function cancelAssistantAction(id: string): Promise<AssistantAction> {
+  const data = await apiFetch<unknown>(`/chat/actions/${encodeURIComponent(id)}/cancel`, { method: 'POST' });
+  return assistantActionSchema.parse(data);
 }
 
 /** Converte falhas JSON de createConversation/getConversation em ChatApiError (401/404 etc.). */

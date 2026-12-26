@@ -1,6 +1,6 @@
 # Domain: Chat (Family Finance Assistant)
 
-Read-only conversational assistant that answers questions about the user's own finances and gives educational advice. Lives in `services/ai-ms` (`modules/chat`); the BFF proxies it and `apps/web/features/ai` renders it. Decision record: ADR-014. Spec: `specs/010-family-finance-ai-chat`.
+Conversational assistant (read-only by default; opt-in create actions, ADR-015) that answers questions about the user's own finances and gives educational advice. Lives in `services/ai-ms` (`modules/chat`); the BFF proxies it and `apps/web/features/ai` renders it. Decision record: ADR-014. Spec: `specs/010-family-finance-ai-chat`.
 
 ## Scope
 
@@ -58,13 +58,23 @@ The user can edit **how the assistant thinks, acts and responds** (Settings -> "
 - Loaded every turn by `ChatService`; a read failure never breaks the turn (warning log without content, falls back to default).
 - The persona content is never logged. It is the user's own text about their own account, scoped by `userId`.
 
+## Actions (opt-in, ADR-015)
+
+Global settings (`assistant_settings.actions_enabled` default off, `confirm_before_action` default on; exposed in `GET/PUT /chat/settings` as `actionsEnabled` / `confirmBeforeAction`, UI: Configurações Globais → "Ações do assistente").
+
+- Tools (write, only offered with actions on): `create_transaction`, `create_category`, `create_account`, `create_credit_card`. They `prepare` (validate, resolve names, build the api request) and never execute alone.
+- Missing required data -> Zod/semantic validation error -> the model asks the user (prompt section "Ações"). Defaults: date = today, icon/color.
+- Confirmation on: action stored in `ai.assistant_actions` (`pending`), SSE `action_proposal` renders a card; `POST /chat/actions/:id/confirm|cancel` (id only; BFF proxies `/bff/chat/actions/...`). Confirmation off: executed immediately, recorded `confirmed`/`failed`.
+- Statuses: `pending | confirmed | cancelled | failed | expired` (30 min). Messages in `GET /chat/conversations/:id` carry `actions[]` (presentation fields only, never the payload).
+- Rails: atomic claim (no double creation), per-turn cap of 5, duplicate suppression, 404 for other users, confirm refused if actions were turned off, history notes `[Registro do sistema: …]` for the model.
+
 ## Errors (stable codes, UI maps them to pt-BR)
 
 `VALIDATION`, `RATE_LIMITED`, `TURN_IN_PROGRESS`, `MODEL_UNAVAILABLE` (gateway down/timeout/no tools support), `DATA_UNAVAILABLE` (`api` unreachable or 5xx), `UNAUTHENTICATED` (401/403 from `api` or token expired), `TOOL_LIMIT_REACHED`, `INTERNAL`. Before the stream starts they are HTTP errors (400/401/404/409/429); after the 200 head they become an SSE `error` event. A failed tool does not invent numbers: the assistant reports the unavailability.
 
 ## Streaming contract
 
-`POST /chat/conversations/:id/messages` -> `text/event-stream`: `message_start` (first) -> `text_delta`* / `tool_status`* (tool **name** only) -> `message_end` or `error` (last). `: ping` every 15 s. Contract schemas in `@finance/contracts` (`chat/chat.ts`); none carries `userId`.
+`POST /chat/conversations/:id/messages` -> `text/event-stream`: `message_start` (first) -> `text_delta`* / `tool_status`* (tool **name** only) / `action_proposal`* (action card) -> `message_end` or `error` (last). `: ping` every 15 s. Contract schemas in `@finance/contracts` (`chat/chat.ts`); none carries `userId`.
 
 ## Privacy and security
 
@@ -75,6 +85,6 @@ The user can edit **how the assistant thinks, acts and responds** (Settings -> "
 
 ## API surface
 
-- ai-ms: `GET/PUT/DELETE /chat/settings` (persona; DELETE = 204, back to default), `GET/POST /chat/conversations`, `GET/DELETE /chat/conversations/:id`, `POST /chat/conversations/:id/messages` (SSE).
+- ai-ms: `GET/PUT/DELETE /chat/settings` (persona, model, action flags; DELETE = 204, persona back to default), `POST /chat/actions/:id/confirm|cancel`, `GET/POST /chat/conversations`, `GET/DELETE /chat/conversations/:id`, `POST /chat/conversations/:id/messages` (SSE).
 - BFF: same routes under `/bff/chat/...`, Bearer from the session, byte pass-through of the stream, abort propagation. The BFF exposes the same routes, including list and delete (US4) and `/bff/chat/settings`.
 - api (read-only, new): `GET /transactions/summary`, `GET /cards/overview`, `GET /accounts/overview`.

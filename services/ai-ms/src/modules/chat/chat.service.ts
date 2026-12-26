@@ -1,7 +1,8 @@
 import { HttpException, HttpStatus, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
-import type { AssistantSettings, AuthenticatedUser, ChatErrorCode, ChatStreamEvent, ConversationDetail, ConversationSummary, MessageStatus, SendMessageInput } from '@finance/contracts';
+import type { AssistantAction, AssistantSettings, AuthenticatedUser, ChatErrorCode, ChatStreamEvent, ConversationDetail, ConversationSummary, MessageStatus, SendMessageInput } from '@finance/contracts';
 import { AIAbortedError, AIProviderError } from '../../common/ai-provider';
 import { AgentState, ChatTurnError, FinanceAgent } from './agent/finance-agent';
+import { ActionsPort, actionNote, ChatActionsService } from './actions/chat-actions.service';
 import { ConversationsService, type TurnStart } from './conversations/conversations.service';
 import { CHAT_MODEL } from './prompts/finance-agent.prompt';
 import { AssistantSettingsService } from './settings/assistant-settings.service';
@@ -37,18 +38,34 @@ export class ChatService {
     private readonly rateLimit: RateLimitService,
     @Inject(FinanceAgent) private readonly agent: FinanceAgent,
     @Optional() private readonly settings?: AssistantSettingsService,
+    @Optional() private readonly actions?: ChatActionsService,
   ) {}
 
   getSettings(user: AuthenticatedUser): Promise<AssistantSettings> {
     return (this.settings as AssistantSettingsService).get(user.id);
   }
 
-  async saveSettings(user: AuthenticatedUser, persona?: string, model?: string): Promise<AssistantSettings> {
+  async saveSettings(
+    user: AuthenticatedUser,
+    patch: { persona?: string; model?: string; actionsEnabled?: boolean; confirmBeforeAction?: boolean },
+  ): Promise<AssistantSettings> {
     const settings = this.settings as AssistantSettingsService;
     // Modelo primeiro: se estiver fora da allowlist (400), nada é gravado.
-    if (model !== undefined) await settings.setModel(user.id, model);
-    if (persona !== undefined) return settings.set(user.id, persona);
+    if (patch.model !== undefined) await settings.setModel(user.id, patch.model);
+    if (patch.actionsEnabled !== undefined || patch.confirmBeforeAction !== undefined) {
+      await settings.setActions(user.id, patch);
+    }
+    if (patch.persona !== undefined) return settings.set(user.id, patch.persona);
     return settings.get(user.id);
+  }
+
+  /** Usuário confirmou a ação proposta (executa com o token DELE). */
+  confirmAction(user: AuthenticatedUser, id: string, bearer: string, signal?: AbortSignal): Promise<AssistantAction> {
+    return (this.actions as ChatActionsService).confirm(user, id, bearer, signal);
+  }
+
+  cancelAction(user: AuthenticatedUser, id: string): Promise<AssistantAction> {
+    return (this.actions as ChatActionsService).cancel(user, id);
   }
 
   resetSettings(user: AuthenticatedUser): Promise<AssistantSettings> {
@@ -71,7 +88,15 @@ export class ChatService {
   async getConversation(user: AuthenticatedUser, id: string): Promise<ConversationDetail> {
     const detail = await this.conversations.getDetail(user.id, id);
     if (!detail) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Conversa não encontrada' });
-    return detail;
+    if (!this.actions) return detail;
+    const rows = await this.actions.listForConversation(id);
+    return {
+      ...detail,
+      messages: detail.messages.map((m) => ({
+        ...m,
+        actions: rows.filter((r) => r.messageId === m.id).map((r) => (this.actions as ChatActionsService).toView(r)),
+      })),
+    };
   }
 
   /**
@@ -100,6 +125,28 @@ export class ChatService {
       this.rateLimit.releaseTurn(user.id);
       throw error;
     }
+  }
+
+  /** `ActionsPort` do turno: só existe com "permitir ações" ligado (fail-safe: erro = desligado). */
+  private async actionsPort(userId: string, conversationId: string, assistantMessageId: string): Promise<ActionsPort | null> {
+    if (!this.actions || !this.settings) return null;
+    const flags = await this.settings.actionsForTurn(userId);
+    return flags.enabled ? this.actions.forTurn(userId, conversationId, assistantMessageId, flags.confirmBefore) : null;
+  }
+
+  private async actionNotes(conversationId: string): Promise<Map<string, string>> {
+    const notes = new Map<string, string>();
+    if (!this.actions) return notes;
+    try {
+      const rows = await this.actions.listForConversation(conversationId);
+      for (const row of rows) {
+        const note = actionNote(this.actions.toView(row));
+        notes.set(row.messageId, notes.has(row.messageId) ? `${notes.get(row.messageId)}\n${note}` : note);
+      }
+    } catch {
+      // Sem notas o modelo só perde contexto sobre ações antigas; o turno segue.
+    }
+    return notes;
   }
 
   /**
@@ -136,12 +183,16 @@ export class ChatService {
       }
 
       try {
-        const history = await this.conversations.historyForModel(conversationId);
+        // Ações já propostas/executadas entram no histórico como registro do sistema (o modelo sabe
+        // o que foi confirmado, cancelado ou ainda pende).
+        const notes = await this.actionNotes(conversationId);
+        const history = await this.conversations.historyForModel(conversationId, notes);
         // Persona do usuário a cada turno; falha de leitura nunca derruba o turno (cai no padrão).
         const persona = (await this.settings?.personaForPrompt(user.id)) ?? null;
         model = (await this.settings?.modelForPrompt(user.id)) ?? CHAT_MODEL;
+        const actions = await this.actionsPort(user.id, conversationId, start.assistantMessageId);
         await this.agent.run(
-          { history: history as never, ctx: { user, bearer, signal }, model, persona },
+          { history: history as never, ctx: { user, bearer, signal }, model, persona, actions },
           state,
           (e) => emit(e),
         );

@@ -204,6 +204,7 @@ function ChatPanel({ initialConversationId, onConversationCreated }: ChatPanelPr
           messages={messages}
           pendingUserText={stream.pending?.content}
           streamingText={stream.text}
+          streamingActions={stream.actions}
           streaming={stream.isStreaming}
           toolLabel={stream.toolLabel}
         />

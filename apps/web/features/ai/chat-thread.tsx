@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import type { ChatMessage } from '@finance/contracts';
+import type { AssistantAction, ChatMessage } from '@finance/contracts';
 import { AssistantAvatar } from './assistant-avatar';
 import { MessageBubble } from './message-bubble';
 
@@ -10,6 +10,8 @@ export interface ChatThreadProps {
   /** Mensagem do usuário do turno em andamento (ainda não refletida no histórico). */
   pendingUserText?: string;
   streamingText: string;
+  /** Ações propostas no turno em andamento. */
+  streamingActions?: AssistantAction[];
   streaming: boolean;
   toolLabel: string | null;
 }
@@ -18,6 +20,7 @@ export function ChatThread({
   messages,
   pendingUserText,
   streamingText,
+  streamingActions = [],
   streaming,
   toolLabel,
 }: ChatThreadProps) {
@@ -26,7 +29,7 @@ export function ChatThread({
   useEffect(() => {
     const el = containerRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [messages.length, pendingUserText, streamingText, toolLabel]);
+  }, [messages.length, pendingUserText, streamingText, streamingActions.length, toolLabel]);
 
   return (
     <div
@@ -41,13 +44,16 @@ export function ChatThread({
           role={message.role}
           content={message.content}
           status={message.status}
+          actions={message.actions}
         />
       ))}
       {pendingUserText ? <MessageBubble role="user" content={pendingUserText} /> : null}
-      {streamingText ? <MessageBubble role="assistant" content={streamingText} streaming /> : null}
+      {streamingText || streamingActions.length > 0 ? (
+        <MessageBubble role="assistant" content={streamingText} streaming actions={streamingActions} />
+      ) : null}
       {streaming ? (
         <div className="flex items-center gap-3">
-          {streamingText ? <span className="w-8 shrink-0" aria-hidden="true" /> : <AssistantAvatar />}
+          {streamingText || streamingActions.length > 0 ? <span className="w-8 shrink-0" aria-hidden="true" /> : <AssistantAvatar />}
           <p role="status" className="text-text-muted flex items-center gap-2 text-sm">
             <span aria-hidden="true" className="flex items-end gap-0.5">
               {[0, 150, 300].map((delay) => (

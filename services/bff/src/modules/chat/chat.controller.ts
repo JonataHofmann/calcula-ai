@@ -16,6 +16,7 @@ import {
 import {
   sendMessageInputSchema,
   updateAssistantSettingsInputSchema,
+  type AssistantAction,
   type AssistantSettings,
   type ConversationDetail,
   type ConversationSummary,
@@ -31,7 +32,7 @@ function tokenOf(req: SessionRequest): string {
   return (req.session as Session).tokens.accessToken;
 }
 
-/** Configurações do assistente (persona). Controller próprio: rota `chat/settings`. */
+/** Configurações do assistente (persona, modelo, ações). Controller próprio: rota `chat/settings`. */
 @Controller('chat/settings')
 export class ChatSettingsController {
   private readonly logger = new Logger(ChatSettingsController.name);
@@ -50,7 +51,7 @@ export class ChatSettingsController {
     if (!parsed.success) {
       throw new BadRequestException({
         code: 'VALIDATION',
-        message: parsed.error.issues[0]?.message ?? 'Instruções inválidas',
+        message: parsed.error.issues[0]?.message ?? 'Configurações inválidas',
       });
     }
     this.logger.log('PUT /chat/settings');
@@ -62,6 +63,28 @@ export class ChatSettingsController {
   reset(@Req() req: SessionRequest): Promise<void> {
     this.logger.log('DELETE /chat/settings');
     return this.service.resetSettings(tokenOf(req));
+  }
+}
+
+/** Confirmação/cancelamento de ações do assistente (criar despesa etc.). Sem corpo: só o id. */
+@Controller('chat/actions')
+export class ChatActionsController {
+  private readonly logger = new Logger(ChatActionsController.name);
+
+  constructor(private readonly service: ChatService) {}
+
+  @Post(':id/confirm')
+  @HttpCode(200)
+  confirm(@Req() req: SessionRequest, @Param('id', new ParseUUIDPipe()) id: string): Promise<AssistantAction> {
+    this.logger.log('POST /chat/actions/:id/confirm');
+    return this.service.confirmAction(tokenOf(req), id);
+  }
+
+  @Post(':id/cancel')
+  @HttpCode(200)
+  cancel(@Req() req: SessionRequest, @Param('id', new ParseUUIDPipe()) id: string): Promise<AssistantAction> {
+    this.logger.log('POST /chat/actions/:id/cancel');
+    return this.service.cancelAction(tokenOf(req), id);
   }
 }
 

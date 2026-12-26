@@ -3,9 +3,10 @@
 import type { AnchorHTMLAttributes } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import type { MessageStatus } from '@finance/contracts';
+import type { AssistantAction, MessageStatus } from '@finance/contracts';
 import { Check, Copy } from 'lucide-react';
 import { useState } from 'react';
+import { ActionCard } from './action-card';
 import { AssistantAvatar } from './assistant-avatar';
 
 /** Sem rehype-raw: HTML cru na resposta do modelo nunca é interpretado. */
@@ -62,9 +63,11 @@ export interface MessageBubbleProps {
   status?: MessageStatus;
   /** Resposta ainda chegando (texto parcial). */
   streaming?: boolean;
+  /** Ações propostas/executadas pelo assistente nesta resposta. */
+  actions?: AssistantAction[];
 }
 
-export function MessageBubble({ role, content, status = 'complete', streaming }: MessageBubbleProps) {
+export function MessageBubble({ role, content, status = 'complete', streaming, actions }: MessageBubbleProps) {
   const isUser = role === 'user';
   if (isUser) {
     return (
@@ -78,10 +81,10 @@ export function MessageBubble({ role, content, status = 'complete', streaming }:
       </div>
     );
   }
-  return <AssistantMessage content={content} status={status} streaming={streaming} />;
+  return <AssistantMessage content={content} status={status} streaming={streaming} actions={actions} />;
 }
 
-function AssistantMessage({ content, status, streaming }: Omit<MessageBubbleProps, 'role'>) {
+function AssistantMessage({ content, status, streaming, actions }: Omit<MessageBubbleProps, 'role'>) {
   const [copied, setCopied] = useState(false);
 
   async function copy() {
@@ -100,9 +103,12 @@ function AssistantMessage({ content, status, streaming }: Omit<MessageBubbleProp
       <div data-role="assistant" className="min-w-0 max-w-3xl flex-1">
         <p className="text-text-muted mb-1 text-xs font-medium">Assistente</p>
         <div className="bg-surface border-border text-text rounded-2xl rounded-tl-md border px-4 py-3 text-sm leading-relaxed break-words shadow-sm">
-          <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>
-            {content}
-          </ReactMarkdown>
+          {content ? (
+            <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>
+              {content}
+            </ReactMarkdown>
+          ) : null}
+          {actions?.map((action) => <ActionCard key={action.id} action={action} />)}
           {!streaming && status === 'interrupted' ? (
             <p className="text-text-muted mt-2 text-xs">Resposta interrompida.</p>
           ) : null}

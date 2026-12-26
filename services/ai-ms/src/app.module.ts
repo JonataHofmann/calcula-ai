@@ -9,6 +9,7 @@ import { ChatModule } from './modules/chat/chat.module';
 import { InvoiceImportModule } from './modules/invoice-import/invoice-import.module';
 import { AssistantSettingsEntity } from './database/entities/assistant-settings.entity';
 import { ConversationEntity } from './database/entities/conversation.entity';
+import { AssistantActionEntity } from './database/entities/assistant-action.entity';
 import { MessageEntity } from './database/entities/message.entity';
 
 @Module({
@@ -19,7 +20,7 @@ import { MessageEntity } from './database/entities/message.entity';
         type: 'postgres' as const,
         url: process.env.DATABASE_URL,
         schema: 'ai',
-        entities: [ConversationEntity, MessageEntity, AssistantSettingsEntity],
+        entities: [ConversationEntity, MessageEntity, AssistantSettingsEntity, AssistantActionEntity],
         synchronize: false,
         // Roda migrations pendentes no boot (Docker/prod). Idempotente.
         migrations: [join(__dirname, 'database', 'migrations', '*.{js,ts}')],

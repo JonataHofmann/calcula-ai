@@ -212,3 +212,68 @@ describe('ChatService', () => {
     });
   });
 });
+
+describe('ChatService actions integration', () => {
+  it('feeds action records to the model as history notes and returns cards in the conversation detail', async () => {
+    const convs = new InMemoryRepo<ConversationEntity & Record<string, unknown>>();
+    const msgs = new InMemoryRepo<MessageEntity & Record<string, unknown>>();
+    const conversations = new ConversationsService(convs as unknown as Repository<ConversationEntity>, msgs as unknown as Repository<MessageEntity>);
+    const view = {
+      id: '00000000-0000-4000-8000-0000000000f1',
+      kind: 'create_transaction' as const,
+      status: 'pending' as const,
+      title: 'Criar despesa',
+      fields: [{ label: 'Valor', value: 'R$ 10,00' }],
+      resultMessage: null,
+      createdAt: new Date().toISOString(),
+    };
+    const rows: Array<{ messageId: string }> = [];
+    const actions = {
+      listForConversation: jest.fn(async () => rows),
+      toView: jest.fn(() => view),
+      forTurn: jest.fn(),
+    };
+    const settings = {
+      personaForPrompt: async () => null,
+      modelForPrompt: async () => 'm',
+      actionsForTurn: async () => ({ enabled: false, confirmBefore: true }),
+    };
+    const provider = new FakeAIChatProvider([[text('1ª'), done()], [text('2ª'), done()]]);
+    const service = new ChatService(
+      conversations,
+      new RateLimitService({ max: 100, windowSec: 60 }),
+      new FinanceAgent(provider, new ToolRegistry([])),
+      settings as never,
+      actions as never,
+    );
+    const conv = await service.createConversation(u1);
+    await turn(service, u1, conv.id, 1, 'cria uma despesa');
+    const assistantId = msgs.rows.find((m) => m.role === 'assistant')!.id;
+    rows.push({ messageId: assistantId });
+
+    const detail = await service.getConversation(u1, conv.id);
+    expect(detail.messages.find((m) => m.id === assistantId)!.actions).toEqual([view]);
+    expect(detail.messages.find((m) => m.role === 'user')!.actions).toEqual([]);
+
+    await turn(service, u1, conv.id, 2, 'e agora?');
+    const history = provider.calls[1]!.messages.filter((m) => m.role === 'assistant');
+    expect((history[0] as { content: string }).content).toContain('[Registro do sistema: ação "Criar despesa"');
+    expect(actions.forTurn).not.toHaveBeenCalled(); // ações desligadas: nenhuma porta de escrita
+  });
+
+  it('only builds the write port when actions are enabled', async () => {
+    const convs = new InMemoryRepo<ConversationEntity & Record<string, unknown>>();
+    const msgs = new InMemoryRepo<MessageEntity & Record<string, unknown>>();
+    const conversations = new ConversationsService(convs as unknown as Repository<ConversationEntity>, msgs as unknown as Repository<MessageEntity>);
+    const port = { confirmBefore: false, submit: jest.fn() };
+    const actions = { listForConversation: async () => [], toView: jest.fn(), forTurn: jest.fn(() => port) };
+    const settings = { personaForPrompt: async () => null, modelForPrompt: async () => 'm', actionsForTurn: async () => ({ enabled: true, confirmBefore: false }) };
+    const provider = new FakeAIChatProvider([[text('ok'), done()]]);
+    const service = new ChatService(conversations, new RateLimitService({ max: 100, windowSec: 60 }), new FinanceAgent(provider, new ToolRegistry([])), settings as never, actions as never);
+    const conv = await service.createConversation(u1);
+    await turn(service, u1, conv.id, 1, 'oi');
+    const assistantId = msgs.rows.find((m) => m.role === 'assistant')!.id;
+    expect(actions.forTurn).toHaveBeenCalledWith('u1', conv.id, assistantId, false);
+    expect((provider.calls[0]!.messages[0] as { content: string }).content).toContain('executada na hora');
+  });
+});

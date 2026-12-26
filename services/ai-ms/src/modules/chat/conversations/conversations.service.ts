@@ -46,6 +46,9 @@ export interface SaveAssistantInput {
 
 type TextMessage = { role: 'user' | 'assistant'; content: string };
 
+/** Anotações do sistema (por id de mensagem) anexadas ao texto da mensagem no histórico do modelo. */
+export type HistoryNotes = ReadonlyMap<string, string>;
+
 /**
  * Conversas e mensagens do assistente (schema `ai`). TODA consulta filtra por `userId` —
  * conversa de outro usuário é indistinguível de inexistente (404). Sem *.repository.ts.
@@ -94,9 +97,13 @@ export class ConversationsService {
   }
 
   /** Histórico em texto para o modelo (só user/assistant; ignora respostas `failed`/vazias). */
-  async historyForModel(conversationId: string): Promise<TextMessage[]> {
+  async historyForModel(conversationId: string, notes?: HistoryNotes): Promise<TextMessage[]> {
     const msgs = await this.messages.find({ where: { conversationId }, order: { createdAt: 'ASC' } });
     return msgs
+      .map((m) => {
+        const note = notes?.get(m.id);
+        return note ? { ...m, content: m.content.trim() ? `${m.content}\n\n${note}` : note } : m;
+      })
       .filter((m) => m.role === 'user' || (m.status !== 'failed' && m.content.trim().length > 0))
       .map((m) => ({ role: m.role, content: m.content }));
   }
@@ -172,6 +179,7 @@ function toChatMessage(m: MessageEntity): ChatMessage {
     status: m.status,
     errorCode: m.errorCode,
     toolsUsed: m.toolsUsed ?? [],
+    actions: [],
     createdAt: m.createdAt.toISOString(),
   };
 }
