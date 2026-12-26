@@ -46,6 +46,8 @@ export interface AgentRunInput {
   ctx: ToolContext;
   model: string;
   now?: Date;
+  /** Persona personalizada do usuário (null/ausente = padrão). Nunca logar. */
+  persona?: string | null;
 }
 
 /**
@@ -65,7 +67,7 @@ export class FinanceAgent {
     const session = this.registry.session(input.ctx);
     const tools = this.registry.specs();
     const messages: AIChatMessage[] = [
-      { role: 'system', content: buildSystemPrompt(input.now) },
+      { role: 'system', content: buildSystemPrompt(input.now, input.persona) },
       ...trimHistory(input.history),
     ];
 

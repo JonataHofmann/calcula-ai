@@ -3,7 +3,10 @@ import {
   chatMessageSchema,
   chatStreamEventSchema,
   conversationDetailSchema,
+  assistantSettingsSchema,
   MESSAGE_MAX_CHARS,
+  PERSONA_MAX_CHARS,
+  updateAssistantSettingsInputSchema,
   sendMessageInputSchema,
 } from './chat.js';
 
@@ -48,5 +51,16 @@ describe('no schema exposes userId (identity is always the token)', () => {
   it('conversation detail and message shapes carry no userId', () => {
     const keys = [...Object.keys(conversationDetailSchema.shape), ...Object.keys(chatMessageSchema.shape)];
     expect(keys.some((k) => k.toLowerCase().includes('userid'))).toBe(false);
+  });
+});
+
+describe('assistant settings', () => {
+  it('accepts persona up to the limit and rejects above it', () => {
+    expect(updateAssistantSettingsInputSchema.safeParse({ persona: 'a'.repeat(PERSONA_MAX_CHARS) }).success).toBe(true);
+    expect(updateAssistantSettingsInputSchema.safeParse({ persona: 'a'.repeat(PERSONA_MAX_CHARS + 1) }).success).toBe(false);
+    expect(updateAssistantSettingsInputSchema.safeParse({}).success).toBe(false);
+  });
+  it('parses the settings output', () => {
+    expect(assistantSettingsSchema.parse({ persona: 'x', isDefault: true, defaultPersona: 'x' }).isDefault).toBe(true);
   });
 });

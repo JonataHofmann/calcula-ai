@@ -68,3 +68,7 @@ Pergunta: "Quanto gastei com mercado em novembro de 2026?" (API financeira FALSA
 - O modelo chamou `list_categories` → resolveu "Mercado" → chamou `get_spending_summary` com `categoryId` correto, `from/to=2026-11`, `type=expense` → respondeu **R$ 1.820,10 (34 lançamentos)**, citando o período e a categoria, exatamente o valor devolvido pela tool.
 - Streaming e tool_status funcionando; uso de tokens contabilizado.
 - **Observações de desempenho**: ~5,7k tokens de prompt por chamada (system prompt + 8 tool specs; `zod-to-json-schema` é verboso) → 17k prompt tokens numa pergunta com 2 tools; 1º `text_delta` em ~5,2 s com 2 rodadas de tools (SC-002 pede ≤3 s para o INÍCIO da resposta; o indicador `tool_status` aparece antes). Otimizações possíveis: enxugar descrições/JSON Schema das tools, evitar `list_categories` quando o nome já for conhecido, cache curto de categorias.
+
+## Persona editável do assistente (2026-12-26)
+- Prompt dividido em NÚCLEO fixo + persona ("Papel e tom"); `buildSystemPrompt()` sem persona é byte-idêntico ao anterior (conferido contra o HEAD). Persona custom vai em bloco delimitado ANTES do núcleo, com frase de não-anulação; delimitadores removidos da persona.
+- Testes AI-safety: núcleo preservado, persona maliciosa não reordena/fecha o bloco, serviço escopado por userId, persona nunca em logs, falha de leitura cai no padrão. Migration `1766800000000` aplicada no banco local (`ai.assistant_settings`).

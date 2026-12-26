@@ -10,11 +10,12 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Put,
   Req,
   Res,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { sendMessageInputSchema, type AuthenticatedUser, type ConversationDetail, type ConversationSummary } from '@finance/contracts';
+import { sendMessageInputSchema, updateAssistantSettingsInputSchema, type AssistantSettings, type AuthenticatedUser, type ConversationDetail, type ConversationSummary } from '@finance/contracts';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ChatService } from './chat.service';
 import { endSse, startHeartbeat, startSse, writeEvent } from './sse';
@@ -28,6 +29,33 @@ export class ChatController {
   private readonly logger = new Logger(ChatController.name);
 
   constructor(private readonly chat: ChatService) {}
+
+  // Configurações (persona). Rotas distintas de `conversations/:id`; o corpo NUNCA é logado.
+  @Get('settings')
+  getSettings(@CurrentUser() user: AuthenticatedUser): Promise<AssistantSettings> {
+    this.logger.log('GET /chat/settings');
+    return this.chat.getSettings(user);
+  }
+
+  @Put('settings')
+  saveSettings(@CurrentUser() user: AuthenticatedUser, @Body() body: unknown): Promise<AssistantSettings> {
+    const parsed = updateAssistantSettingsInputSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        code: 'VALIDATION',
+        message: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
+      });
+    }
+    this.logger.log('PUT /chat/settings');
+    return this.chat.saveSettings(user, parsed.data.persona);
+  }
+
+  @Delete('settings')
+  @HttpCode(204)
+  async resetSettings(@CurrentUser() user: AuthenticatedUser): Promise<void> {
+    this.logger.log('DELETE /chat/settings');
+    await this.chat.resetSettings(user);
+  }
 
   @Get('conversations')
   list(@CurrentUser() user: AuthenticatedUser): Promise<ConversationSummary[]> {

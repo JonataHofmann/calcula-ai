@@ -45,6 +45,19 @@ Input validated with Zod; call the `api` with the user's own Bearer token; free 
 
 Empty result -> `{empty:true}` and the assistant states the absence of data. `truncated:true` must be disclosed in the answer.
 
+## Assistant settings (persona)
+
+The user can edit **how the assistant thinks, acts and responds** (Settings -> "Instruções do assistente"). The system prompt is split in two:
+
+- **Core (fixed, not editable)**: Scope (system data only), Numbers, Security, Read-only, Response structure.
+- **Persona (editable)**: the body of the "Papel e tom" section (`DEFAULT_PERSONA` in `finance-agent.prompt.ts`).
+
+`buildSystemPrompt(now, persona?)`: without persona (or equal to the default) the output is exactly the default prompt. With a custom persona it goes inside a delimited block and the core always comes **after** it, with an explicit sentence that the persona cannot change or override Scope/Numbers/Security/Read-only. The block delimiters are stripped from the persona so it cannot close its own block.
+
+- Storage: `ai.assistant_settings` (`user_id` PK from the JWT, `persona` text, `updated_at`); no row = default. Persona max 4000 chars (`PERSONA_MAX_CHARS`), trimmed; empty or equal to default = restore default.
+- Loaded every turn by `ChatService`; a read failure never breaks the turn (warning log without content, falls back to default).
+- The persona content is never logged. It is the user's own text about their own account, scoped by `userId`.
+
 ## Errors (stable codes, UI maps them to pt-BR)
 
 `VALIDATION`, `RATE_LIMITED`, `TURN_IN_PROGRESS`, `MODEL_UNAVAILABLE` (gateway down/timeout/no tools support), `DATA_UNAVAILABLE` (`api` unreachable or 5xx), `UNAUTHENTICATED` (401/403 from `api` or token expired), `TOOL_LIMIT_REACHED`, `INTERNAL`. Before the stream starts they are HTTP errors (400/401/404/409/429); after the 200 head they become an SSE `error` event. A failed tool does not invent numbers: the assistant reports the unavailability.
@@ -62,6 +75,6 @@ Empty result -> `{empty:true}` and the assistant states the absence of data. `tr
 
 ## API surface
 
-- ai-ms: `GET/POST /chat/conversations`, `GET/DELETE /chat/conversations/:id`, `POST /chat/conversations/:id/messages` (SSE).
-- BFF: same routes under `/bff/chat/...`, Bearer from the session, byte pass-through of the stream, abort propagation. The BFF exposes the same routes, including list and delete (US4).
+- ai-ms: `GET/PUT/DELETE /chat/settings` (persona; DELETE = 204, back to default), `GET/POST /chat/conversations`, `GET/DELETE /chat/conversations/:id`, `POST /chat/conversations/:id/messages` (SSE).
+- BFF: same routes under `/bff/chat/...`, Bearer from the session, byte pass-through of the stream, abort propagation. The BFF exposes the same routes, including list and delete (US4) and `/bff/chat/settings`.
 - api (read-only, new): `GET /transactions/summary`, `GET /cards/overview`, `GET /accounts/overview`.

@@ -1,0 +1,31 @@
+'use client';
+
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  getAssistantSettings,
+  resetAssistantSettings,
+  saveAssistantSettings,
+} from './chat-settings-api';
+
+export const assistantSettingsQueryKey = ['chat', 'settings'] as const;
+
+/** Persona efetiva do assistente (estado de servidor). */
+export function useAssistantSettings() {
+  return useQuery({ queryKey: assistantSettingsQueryKey, queryFn: getAssistantSettings });
+}
+
+export function useSaveAssistantSettings() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (persona: string) => saveAssistantSettings({ persona }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: assistantSettingsQueryKey }),
+  });
+}
+
+export function useResetAssistantSettings() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => resetAssistantSettings(),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: assistantSettingsQueryKey }),
+  });
+}

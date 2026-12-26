@@ -96,3 +96,21 @@ describe('ChatController', () => {
     });
   });
 });
+
+describe('ChatController settings', () => {
+  it('PUT rejects a persona above the limit with 400 VALIDATION and does not save', async () => {
+    const service = { saveSettings: jest.fn() } as unknown as ChatService;
+    expect(() => new ChatController(service).saveSettings(user, { persona: 'a'.repeat(4001) })).toThrow(BadRequestException);
+    expect(() => new ChatController(service).saveSettings(user, {})).toThrow(BadRequestException);
+    expect(service.saveSettings).not.toHaveBeenCalled();
+  });
+
+  it('PUT saves for the authenticated user; DELETE resets for the same user', async () => {
+    const service = { saveSettings: jest.fn().mockResolvedValue({}), resetSettings: jest.fn().mockResolvedValue({}) } as unknown as ChatService;
+    const c = new ChatController(service);
+    await c.saveSettings(user, { persona: 'oi' });
+    expect(service.saveSettings).toHaveBeenCalledWith(user, 'oi');
+    await c.resetSettings(user);
+    expect(service.resetSettings).toHaveBeenCalledWith(user);
+  });
+});

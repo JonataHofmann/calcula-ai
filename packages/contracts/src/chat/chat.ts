@@ -92,3 +92,21 @@ export const chatStreamEventSchema = z.discriminatedUnion('type', [
   }),
 ]);
 export type ChatStreamEvent = z.infer<typeof chatStreamEventSchema>;
+
+// ── Configurações do assistente (persona editável) ──────────────────────────────
+/** Limite de caracteres da persona (instruções de tom/comportamento do usuário). */
+export const PERSONA_MAX_CHARS = 4000;
+
+/** Persona efetiva do usuário; `isDefault` = sem personalização salva. */
+export const assistantSettingsSchema = z.object({
+  persona: z.string(),
+  isDefault: z.boolean(),
+  /** Texto padrão, usado pela UI para "Restaurar padrão". */
+  defaultPersona: z.string(),
+});
+export type AssistantSettings = z.infer<typeof assistantSettingsSchema>;
+
+export const updateAssistantSettingsInputSchema = z.object({
+  persona: z.string().max(PERSONA_MAX_CHARS, `Máximo de ${PERSONA_MAX_CHARS} caracteres`),
+});
+export type UpdateAssistantSettingsInput = z.infer<typeof updateAssistantSettingsInputSchema>;

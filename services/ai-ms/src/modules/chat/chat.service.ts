@@ -1,9 +1,10 @@
-import { HttpException, HttpStatus, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import type { AuthenticatedUser, ChatErrorCode, ChatStreamEvent, ConversationDetail, ConversationSummary, MessageStatus, SendMessageInput } from '@finance/contracts';
+import { HttpException, HttpStatus, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import type { AssistantSettings, AuthenticatedUser, ChatErrorCode, ChatStreamEvent, ConversationDetail, ConversationSummary, MessageStatus, SendMessageInput } from '@finance/contracts';
 import { AIAbortedError, AIProviderError } from '../../common/ai-provider';
 import { AgentState, ChatTurnError, FinanceAgent } from './agent/finance-agent';
 import { ConversationsService, type TurnStart } from './conversations/conversations.service';
 import { CHAT_MODEL } from './prompts/finance-agent.prompt';
+import { AssistantSettingsService } from './settings/assistant-settings.service';
 import { RateLimitService } from './rate-limit/rate-limit.service';
 
 /** Mensagens exibidas ao usuário por código de erro (pt-BR). */
@@ -35,7 +36,20 @@ export class ChatService {
     private readonly conversations: ConversationsService,
     private readonly rateLimit: RateLimitService,
     @Inject(FinanceAgent) private readonly agent: FinanceAgent,
+    @Optional() private readonly settings?: AssistantSettingsService,
   ) {}
+
+  getSettings(user: AuthenticatedUser): Promise<AssistantSettings> {
+    return (this.settings as AssistantSettingsService).get(user.id);
+  }
+
+  saveSettings(user: AuthenticatedUser, persona: string): Promise<AssistantSettings> {
+    return (this.settings as AssistantSettingsService).set(user.id, persona);
+  }
+
+  resetSettings(user: AuthenticatedUser): Promise<AssistantSettings> {
+    return (this.settings as AssistantSettingsService).reset(user.id);
+  }
 
   createConversation(user: AuthenticatedUser): Promise<ConversationSummary> {
     return this.conversations.create(user.id);
@@ -118,8 +132,10 @@ export class ChatService {
 
       try {
         const history = await this.conversations.historyForModel(conversationId);
+        // Persona do usuário a cada turno; falha de leitura nunca derruba o turno (cai no padrão).
+        const persona = (await this.settings?.personaForPrompt(user.id)) ?? null;
         await this.agent.run(
-          { history: history as never, ctx: { user, bearer, signal }, model: CHAT_MODEL },
+          { history: history as never, ctx: { user, bearer, signal }, model: CHAT_MODEL, persona },
           state,
           (e) => emit(e),
         );
