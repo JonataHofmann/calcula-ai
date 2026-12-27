@@ -24,7 +24,8 @@ export function middleware(request: NextRequest) {
 export const config = {
   // Exclui `bff` — são rotas do proxy reverso (login/callback/API do BFF). O middleware
   // roda antes dos rewrites; sem isso, /bff/auth/login entraria em loop de redirect.
+  // Exclui também `webhooks/pluggy` — chamado pela Pluggy (sem cookie), autenticado por assinatura.
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|bff/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)',
+    '/((?!_next/static|_next/image|favicon.ico|bff/|webhooks/pluggy|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)',
   ],
 };

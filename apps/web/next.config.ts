@@ -8,6 +8,13 @@ import type { NextConfig } from 'next';
  */
 const BFF_INTERNAL_URL = process.env.BFF_INTERNAL_URL ?? 'http://calculaai-bff-9ff0uq:3032';
 console.log('BFF_INTERNAL_URL', BFF_INTERNAL_URL);
+/**
+ * Webhook da Pluggy → banking-ms. A Pluggy chama o domínio público do web; o rewrite
+ * encaminha para o banking-ms interno. Autenticação é a assinatura do payload
+ * (PLUGGY_WEBHOOK_SECRET, validada no banking-ms), não o cookie de sessão.
+ * Dev: http://localhost:3034. Docker: http://banking-ms:3034.
+ */
+const BANKING_MS_INTERNAL_URL = process.env.BANKING_MS_INTERNAL_URL ?? 'http://banking-ms:3034';
 const nextConfig: NextConfig = {
   transpilePackages: ['@finance/ui', '@finance/contracts'],
   async rewrites() {
@@ -15,6 +22,10 @@ const nextConfig: NextConfig = {
       {
         source: '/bff/:path*',
         destination: `${BFF_INTERNAL_URL}/:path*`,
+      },
+      {
+        source: '/webhooks/pluggy',
+        destination: `${BANKING_MS_INTERNAL_URL}/webhooks/pluggy`,
       },
     ];
   },
