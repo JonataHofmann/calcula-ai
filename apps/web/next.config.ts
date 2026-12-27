@@ -12,9 +12,10 @@ console.log('BFF_INTERNAL_URL', BFF_INTERNAL_URL);
  * Webhook da Pluggy → banking-ms. A Pluggy chama o domínio público do web; o rewrite
  * encaminha para o banking-ms interno. Autenticação é a assinatura do payload
  * (PLUGGY_WEBHOOK_SECRET, validada no banking-ms), não o cookie de sessão.
- * Dev: http://localhost:3034. Docker: http://banking-ms:3034.
+ * Dev: BANKING_MS_INTERNAL_URL=http://localhost:3034. Docker compose: http://banking-ms:3034.
+ * Default = banking-ms de produção no Dokploy (mesmo padrão do BFF acima); o rewrite é resolvido no build.
  */
-const BANKING_MS_INTERNAL_URL = process.env.BANKING_MS_INTERNAL_URL ?? 'http://banking-ms:3034';
+const BANKING_MS_INTERNAL_URL = process.env.BANKING_MS_INTERNAL_URL ?? 'http://calcula-banking-ms-mrcb84:3034';
 const nextConfig: NextConfig = {
   transpilePackages: ['@finance/ui', '@finance/contracts'],
   async rewrites() {
