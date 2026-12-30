@@ -1,3 +1,4 @@
+import { LinkTargetNotFoundError } from './errors';
 import { TransactionsMsImporterAdapter } from './transactions-ms-importer.adapter';
 
 const BASE_URL = 'https://api.example.test';
@@ -150,5 +151,84 @@ describe('TransactionsMsImporterAdapter', () => {
         color: 'slate',
       }),
     ).rejects.toThrow('Transactions import POST /accounts/synced-create failed with status 500');
+  });
+
+  describe('importBatch', () => {
+    const input = {
+      userId: 'user-a',
+      creates: [
+        {
+          externalId: 'ext-1',
+          description: 'PADARIA',
+          amount: '23.50',
+          date: '2026-12-27',
+          type: 'expense' as const,
+          accountId: null,
+          creditCardId: 'card-1',
+          installmentNumber: null,
+          installmentCount: null,
+        },
+      ],
+      updates: [],
+      deletes: [],
+    };
+
+    it('posts the batch to /transactions/synced-import/batch with the idempotency key and service token', async () => {
+      const response = { results: [{ op: 'create', externalId: 'ext-1', outcome: 'created', transaction: null }] };
+      fetchMock.mockResolvedValueOnce(tokenResponse()).mockResolvedValueOnce(jsonResponse(response));
+
+      const result = await adapter.importBatch(input, 'pluggy-sync:run-1:item-1');
+
+      expect(result).toEqual(response);
+      const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+      expect(url).toBe(`${BASE_URL}/transactions/synced-import/batch`);
+      expect(init.method).toBe('POST');
+      const headers = init.headers as Record<string, string>;
+      expect(headers['Idempotency-Key']).toBe('pluggy-sync:run-1:item-1');
+      expect(headers.Authorization).toBe('Bearer fake-token');
+      expect(JSON.parse(init.body as string)).toEqual(input);
+    });
+
+    it('throws on a non-ok status', async () => {
+      fetchMock
+        .mockResolvedValueOnce(tokenResponse())
+        .mockResolvedValueOnce({ ok: false, status: 404, text: async () => 'ref', json: async () => ({}) });
+
+      await expect(adapter.importBatch(input, 'k')).rejects.toThrow(/synced-import\/batch failed with status 404/);
+    });
+  });
+
+  describe('assertOwnedAccount / assertOwnedCard', () => {
+    it('GETs /accounts/:id with the USER token (not the service token)', async () => {
+      fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ id: 'acc-1' }) });
+
+      await adapter.assertOwnedAccount('user-jwt', 'acc-1');
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(url).toBe(`${BASE_URL}/accounts/acc-1`);
+      expect((init.headers as Record<string, string>).Authorization).toBe('Bearer user-jwt');
+    });
+
+    it('GETs /cards/:id with the user token', async () => {
+      fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ id: 'card-1' }) });
+
+      await adapter.assertOwnedCard('user-jwt', 'card-1');
+
+      expect(fetchMock.mock.calls[0][0]).toBe(`${BASE_URL}/cards/card-1`);
+    });
+
+    it('maps 404 to LinkTargetNotFoundError', async () => {
+      fetchMock.mockResolvedValueOnce({ ok: false, status: 404, json: async () => ({}) });
+      await expect(adapter.assertOwnedAccount('user-jwt', 'x')).rejects.toBeInstanceOf(LinkTargetNotFoundError);
+
+      fetchMock.mockResolvedValueOnce({ ok: false, status: 404, json: async () => ({}) });
+      await expect(adapter.assertOwnedCard('user-jwt', 'x')).rejects.toBeInstanceOf(LinkTargetNotFoundError);
+    });
+
+    it('propagates other failures', async () => {
+      fetchMock.mockResolvedValueOnce({ ok: false, status: 500, json: async () => ({}) });
+      await expect(adapter.assertOwnedAccount('user-jwt', 'x')).rejects.toThrow(/status 500/);
+    });
   });
 });

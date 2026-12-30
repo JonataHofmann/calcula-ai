@@ -64,5 +64,6 @@ function requireEnv(name: string, value: string | undefined): string {
     DailySyncJob,
     RetryImportsJob,
   ],
+  exports: [TRANSACTIONS_IMPORTER],
 })
 export class BankConnectionsModule {}

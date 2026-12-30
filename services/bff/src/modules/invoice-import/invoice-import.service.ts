@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import type {
   CategoryNodeDto,
   CategorySuggestionResult,
@@ -61,6 +61,8 @@ function isIncomeLine(amount: string): boolean {
  */
 @Injectable()
 export class InvoiceImportService {
+  private readonly logger = new Logger(InvoiceImportService.name);
+
   constructor(
     private readonly ai: AiApiClient,
     private readonly api: ApiClient,
@@ -71,6 +73,7 @@ export class InvoiceImportService {
     file: UploadedInvoice,
     fields: { creditCardId: string; password?: string },
   ): Promise<InvoiceExtractionResult> {
+    this.logger.log('Invoice extraction started');
     const form: Record<string, string> = { creditCardId: fields.creditCardId };
     if (fields.password !== undefined) form.password = fields.password;
 
@@ -84,10 +87,12 @@ export class InvoiceImportService {
       form,
     );
 
-    return this.enrichWithSuggestions(token, extraction, {
+    const result = await this.enrichWithSuggestions(token, extraction, {
       expense: findSemCategoriaId(tree.expense),
       income: findSemCategoriaId(tree.income),
     });
+    this.logger.log(`Invoice extraction finished (${result.lines.length} lines)`);
+    return result;
   }
 
   /**
@@ -102,6 +107,7 @@ export class InvoiceImportService {
     fields: { creditCardId: string; password?: string },
     onEvent: InvoiceStepEmitter,
   ): Promise<void> {
+    this.logger.log('Invoice extraction stream started');
     onEvent({ step: 'uploading', status: 'done', message: 'Arquivo recebido' });
 
     onEvent({ step: 'loading_categories', status: 'start', message: 'Carregando categorias' });
@@ -136,6 +142,7 @@ export class InvoiceImportService {
       message: 'Importação pronta para revisão',
       result: enriched,
     });
+    this.logger.log(`Invoice extraction stream finished (${enriched.lines.length} lines)`);
   }
 
   /**
@@ -148,11 +155,14 @@ export class InvoiceImportService {
     input: CommitInvoiceInput,
     idempotencyKey: string,
   ): Promise<CommitInvoiceResult> {
-    return this.api.post<CommitInvoiceResult>('/transactions/invoice-import', {
+    this.logger.log('Invoice import commit started');
+    const result = await this.api.post<CommitInvoiceResult>('/transactions/invoice-import', {
       token,
       body: input,
       idempotencyKey,
     });
+    this.logger.log('Invoice import commit finished');
+    return result;
   }
 
   /**

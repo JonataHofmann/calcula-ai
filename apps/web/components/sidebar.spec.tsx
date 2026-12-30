@@ -2,6 +2,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { NAV_ITEMS } from '../features/navigation/nav-items';
 import { uiReducer } from '../store/ui-slice';
 import { Sidebar } from './sidebar';
 
@@ -9,6 +10,14 @@ const pathnameMock = vi.hoisted(() => ({ current: '/' }));
 
 vi.mock('next/navigation', () => ({
   usePathname: () => pathnameMock.current,
+}));
+
+const pluggyStatusMock = vi.hoisted(() => ({ needsAttention: false }));
+
+vi.mock('../features/pluggy-sync/use-pluggy-sync', () => ({
+  usePluggyStatus: () => ({
+    data: { configured: true, needsAttention: pluggyStatusMock.needsAttention, reasons: [] },
+  }),
 }));
 
 function renderSidebar(preloadedState?: {
@@ -26,14 +35,15 @@ function renderSidebar(preloadedState?: {
 afterEach(() => {
   cleanup();
   pathnameMock.current = '/';
+  pluggyStatusMock.needsAttention = false;
 });
 
 describe('Sidebar', () => {
-  it('renders the 6 navigation items', () => {
+  it('renders every navigation item', () => {
     renderSidebar();
     const nav = screen.getAllByRole('navigation', { name: 'Menu principal' })[0]!;
-    for (const label of ['Visão Geral', 'Contas', 'Transações', 'Cartões', 'Orçamentos', 'Metas']) {
-      expect(nav).toHaveTextContent(label);
+    for (const item of NAV_ITEMS) {
+      expect(nav).toHaveTextContent(item.label);
     }
   });
 
@@ -44,20 +54,23 @@ describe('Sidebar', () => {
       .getAllByRole('link', { name: /Contas/ })
       .find((link) => link.getAttribute('aria-current') === 'page');
     expect(active).toBeDefined();
-    const inactive = screen.getAllByRole('link', { name: /Metas/ })[0]!;
+    const inactive = screen.getAllByRole('link', { name: /Cartões/ })[0]!;
     expect(inactive).not.toHaveAttribute('aria-current');
   });
 
-  it('collapses via toggle button updating Redux state', () => {
-    const { store } = renderSidebar();
-    const toggle = screen.getByRole('button', { name: 'Recolher menu' });
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    fireEvent.click(toggle);
-    expect(store.getState().ui.sidebarOpen).toBe(false);
-    expect(screen.getByRole('button', { name: 'Expandir menu' })).toHaveAttribute(
-      'aria-expanded',
-      'false',
-    );
+  it('shows a badge on Configurações only when the Pluggy integration needs attention', () => {
+    renderSidebar();
+    expect(screen.queryByTestId('nav-badge')).not.toBeInTheDocument();
+    cleanup();
+
+    pluggyStatusMock.needsAttention = true;
+    renderSidebar();
+    const settingsLink = screen
+      .getAllByRole('link', { name: /Configurações$/ })
+      .find((l) => l.getAttribute('href') === '/configuracoes');
+    expect(settingsLink).toBeDefined();
+    expect(screen.getAllByTestId('nav-badge').length).toBeGreaterThan(0);
+    expect(settingsLink).toContainElement(screen.getAllByTestId('nav-badge')[0]!);
   });
 
   it('closes mobile overlay on Escape', () => {

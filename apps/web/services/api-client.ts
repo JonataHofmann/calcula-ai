@@ -6,6 +6,8 @@ export class ApiError extends Error {
   constructor(
     public readonly status: number,
     message: string,
+    /** Stable error code from the upstream body (e.g. `pluggy_run_in_progress`), when present. */
+    public readonly code?: string,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -23,7 +25,11 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
   });
 
   if (!response.ok) {
-    throw new ApiError(response.status, `Request failed: ${response.status}`);
+    throw new ApiError(
+      response.status,
+      `Request failed: ${response.status}`,
+      await readErrorCode(response),
+    );
   }
 
   if (response.status === 204) {
@@ -32,6 +38,20 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
 
   const text = await response.text();
   return (text ? JSON.parse(text) : undefined) as T;
+}
+
+async function readErrorCode(response: Response): Promise<string | undefined> {
+  try {
+    const body = JSON.parse(await response.text()) as {
+      code?: unknown;
+      upstream?: { body?: { code?: unknown } };
+    };
+    // O BFF embrulha o erro do upstream em `upstream.body`; mantém fallback para `code` no topo.
+    const code = body.upstream?.body?.code ?? body.code;
+    return typeof code === 'string' ? code : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**

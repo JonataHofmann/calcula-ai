@@ -63,6 +63,15 @@ export class AccountsController {
     return { count: await this.accounts.countTransactions(user.id, id) };
   }
 
+  @Get(':id')
+  get(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<AccountResponseDto> {
+    this.logger.log(`GET /accounts/${id} user=${user.id}`);
+    return this.accounts.get(user.id, id);
+  }
+
   @Get()
   list(@CurrentUser() user: AuthenticatedUser): Promise<AccountResponseDto[]> {
     this.logger.log(`GET /accounts user=${user.id}`);

@@ -42,6 +42,8 @@ export interface PluggyAccount {
 export interface PluggyCreditCardMetadata {
   installmentNumber: number | null;
   totalInstallments: number | null;
+  /** Statement (closing) date of the bill this line belongs to, `YYYY-MM-DD`, when Pluggy reports it. */
+  billPostDate?: string | null;
 }
 
 export interface PluggyTransaction {
@@ -53,6 +55,10 @@ export interface PluggyTransaction {
   type: 'CREDIT' | 'DEBIT';
   status: 'PENDING' | 'POSTED';
   creditCardMetadata: PluggyCreditCardMetadata | null;
+  /** Pluggy's own category label (e.g. "Credit card payment"), when reported. */
+  category?: string | null;
+  /** The transaction object exactly as Pluggy returned it (kept in the import log). */
+  raw?: unknown;
 }
 
 /** Thin authenticated client over the Pluggy REST API (docs.pluggy.ai). */
@@ -61,5 +67,11 @@ export interface PluggyClient {
   getItem(itemId: string): Promise<PluggyItem>;
   forceRefreshItem(itemId: string): Promise<PluggyItem>;
   listAccounts(itemId: string): Promise<PluggyAccount[]>;
-  listTransactions(accountId: string, from: Date): Promise<PluggyTransaction[]>;
+  /** Validates the credentials against POST /auth. Throws PluggyInvalidCredentialsError on 401/403. */
+  authenticate(): Promise<void>;
+  /**
+   * With `to`: paged `/transactions` (pageSize 500, until totalPages), `from`/`to` as YYYY-MM-DD.
+   * Without `to`: legacy cursor-based `/v2/transactions` used by the bank-connections sync.
+   */
+  listTransactions(accountId: string, from: Date, to?: Date): Promise<PluggyTransaction[]>;
 }

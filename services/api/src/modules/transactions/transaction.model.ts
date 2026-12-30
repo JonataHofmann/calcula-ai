@@ -32,6 +32,8 @@ export interface TransactionProps {
   creditCardId: string | null;
   source: TransactionSource;
   externalId: string | null;
+  /** Set only by user-driven actions (edit/effectuate/undo); never by synced-import. Not exposed in the DTO. */
+  userEditedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -118,6 +120,7 @@ export class Transaction {
       creditCardId: input.creditCardId ?? null,
       source: input.source ?? 'manual',
       externalId: input.externalId ?? null,
+      userEditedAt: null,
       createdAt: now,
       updatedAt: now,
     });
@@ -177,6 +180,26 @@ export class Transaction {
     this.props.status = 'pending';
     this.props.effectiveDate = null;
     this.props.effectiveAmount = null;
+    this.props.updatedAt = now;
+  }
+
+  /** Marks the row as touched by the user, so synced updates/deletes stop overwriting it (FR-022a). */
+  markUserEdited(now: Date = new Date()): void {
+    this.props.userEditedAt = now;
+  }
+
+  /** Binds an unclaimed row (manual/imported installment) to its Pluggy id. Not a user edit. */
+  claimExternalId(externalId: string, now: Date = new Date()): void {
+    this.props.externalId = externalId;
+    this.props.updatedAt = now;
+  }
+
+  /** Keeps a paid row's effectuation in sync with the source after a synced update. No-op when pending. */
+  resyncEffectuation(date: Date, amount: string, now: Date = new Date()): void {
+    if (this.props.status !== 'paid') return;
+    assertAmount(amount);
+    this.props.effectiveDate = date;
+    this.props.effectiveAmount = amount;
     this.props.updatedAt = now;
   }
 
@@ -249,6 +272,9 @@ export class Transaction {
   }
   get externalId(): string | null {
     return this.props.externalId;
+  }
+  get userEditedAt(): Date | null {
+    return this.props.userEditedAt;
   }
   get createdAt(): Date {
     return this.props.createdAt;

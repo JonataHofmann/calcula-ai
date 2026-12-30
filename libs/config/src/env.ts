@@ -20,6 +20,8 @@ const envSchema = z.object({
   PLUGGY_CLIENT_SECRET: z.string().optional(),
   PLUGGY_WEBHOOK_SECRET: z.string().optional(),
   PLUGGY_API_BASE_URL: z.string().url().optional(),
+  /** 32 bytes em base64 (`openssl rand -base64 32`): chave AES-256-GCM do Client Secret Pluggy por usuário. */
+  PLUGGY_CREDENTIALS_KEY: z.string().optional(),
   BANKING_MS_KEYCLOAK_CLIENT_ID: z.string().optional(),
   BANKING_MS_KEYCLOAK_CLIENT_SECRET: z.string().optional(),
   TRANSACTIONS_MS_URL: z.string().url().optional(),

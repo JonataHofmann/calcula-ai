@@ -71,3 +71,39 @@ export function referenceMonthWindow(referenceMonth: string): {
   const start = monthStart(referenceMonth);
   return { start, endExclusive: addMonthClamped(start, 1) };
 }
+
+/**
+ * Whether the invoice due on `dueDate` is already closed at `now` (UTC day): its closing date — the
+ * one before that due date, see {@link invoiceClosingDate} — is strictly before today. Synced imports
+ * use it to create such rows already paid.
+ */
+export function isInvoiceClosed(
+  dueDate: Date,
+  closingDay: number,
+  dueDay: number,
+  now: Date = new Date(),
+): boolean {
+  const reference = `${dueDate.getUTCFullYear()}-${String(dueDate.getUTCMonth() + 1).padStart(2, '0')}`;
+  const closing = invoiceClosingDate(reference, closingDay, dueDay);
+  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  return closing.getTime() < today;
+}
+
+/**
+ * Invoice due date from the bill's statement (closing) date, as reported by the provider: the first
+ * `dueDay` on or after it (clamped to the month's last day). Independent of the card's configured
+ * closing day, which users often get wrong. Ex.: statement 04/Dec, due day 11 -> 11/Dec;
+ * statement 30/Nov, due day 7 -> 07/Dec.
+ */
+export function invoiceDueDateForBillPostDate(billPostDate: Date, dueDay: number): Date {
+  const year = billPostDate.getUTCFullYear();
+  const month = billPostDate.getUTCMonth();
+  const sameMonth = clampDay(year, month, dueDay);
+  return sameMonth.getTime() >= billPostDate.getTime() ? sameMonth : clampDay(year, month + 1, dueDay);
+}
+
+/** A bill that already has a statement date on or before today is issued, i.e. closed. */
+export function isBillClosed(billPostDate: Date, now: Date = new Date()): boolean {
+  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  return billPostDate.getTime() <= today;
+}

@@ -5,6 +5,7 @@ import {
   Landmark,
   LayoutDashboard,
   Receipt,
+  Settings,
   SlidersHorizontal,
   Sparkles,
   Tags,
@@ -17,6 +18,8 @@ export interface NavItem {
   label: string;
   href: string;
   icon: LucideIcon;
+  /** Marca o item com um selo (ex.: integração Pluggy precisa de atenção). */
+  badge?: 'attention';
 }
 
 export const NAV_ITEMS: NavItem[] = [
@@ -33,5 +36,5 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Bancos', href: '/bancos', icon: Landmark },
   { label: 'Transações Importadas', href: '/transacoes-importadas', icon: FileClock },
   { label: 'Configurações Globais', href: '/configuracoes-globais', icon: SlidersHorizontal },
-  // { label: 'Configurações', href: '/configuracoes', icon: Settings },
+  { label: 'Configurações', href: '/configuracoes', icon: Settings, badge: 'attention' },
 ];

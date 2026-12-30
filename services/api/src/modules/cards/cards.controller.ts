@@ -63,6 +63,15 @@ export class CardsController {
     return { count: await this.cards.countTransactions(user.id, id) };
   }
 
+  @Get(':id')
+  get(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<CardResponseDto> {
+    this.logger.log(`GET /cards/${id} user=${user.id}`);
+    return this.cards.get(user.id, id);
+  }
+
   @Get()
   list(@CurrentUser() user: AuthenticatedUser): Promise<CardResponseDto[]> {
     this.logger.log(`GET /cards user=${user.id}`);

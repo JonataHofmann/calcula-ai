@@ -106,6 +106,13 @@ describe('CardsService', () => {
     expect(aCards[0]?.name).toBe('Nubank');
   });
 
+  it('gets own card by id and 404s for another user\'s or a missing card', async () => {
+    const created = await service.create(USER_A, validInput);
+    expect(await service.get(USER_A, created.id)).toMatchObject({ id: created.id, name: 'Nubank' });
+    await expect(service.get(USER_B, created.id)).rejects.toBeInstanceOf(CreditCardNotFoundError);
+    await expect(service.get(USER_A, 'missing')).rejects.toBeInstanceOf(CreditCardNotFoundError);
+  });
+
   it('updates own card', async () => {
     const created = await service.create(USER_A, validInput);
     const updated = await service.update(USER_A, created.id, { limit: '8000.00' });

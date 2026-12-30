@@ -11,6 +11,7 @@ import { CategoriesModule } from './modules/categories/categories.module';
 import { CardsModule } from './modules/cards/cards.module';
 import { TransactionsModule } from './modules/transactions/transactions.module';
 import { BankConnectionsModule } from './modules/bank-connections/bank-connections.module';
+import { PluggySyncModule } from './modules/pluggy-sync/pluggy-sync.module';
 import { SyncedTransactionsModule } from './modules/synced-transactions/synced-transactions.module';
 import { InvoiceImportModule } from './modules/invoice-import/invoice-import.module';
 import { ChatModule } from './modules/chat/chat.module';
@@ -38,6 +39,7 @@ import { AccountModule } from './modules/account/account.module';
     CardsModule,
     TransactionsModule,
     BankConnectionsModule,
+    PluggySyncModule,
     SyncedTransactionsModule,
     InvoiceImportModule,
     AccountModule,

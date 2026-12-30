@@ -1,7 +1,10 @@
+import { LinkTargetNotFoundError, TransactionsApiError } from './errors';
 import type {
   CreateSyncedAccountInput,
   CreateSyncedCardInput,
   ImportTransactionInput,
+  SyncedBatchInput,
+  SyncedBatchResponse,
   TransactionsImporter,
   UpdateTransactionInput,
 } from './transactions-importer.port';
@@ -105,6 +108,43 @@ export class TransactionsMsImporterAdapter implements TransactionsImporter {
     return { id: response.id };
   }
 
+  async importBatch(input: SyncedBatchInput, idempotencyKey: string): Promise<SyncedBatchResponse> {
+    // Financial payload: never logged (redactBody), only the key/status.
+    return this.request<SyncedBatchResponse>(
+      'POST',
+      '/transactions/synced-import/batch',
+      idempotencyKey,
+      input,
+      { rawIdempotencyKey: true, redactBody: true },
+    );
+  }
+
+  assertOwnedAccount(userToken: string, accountId: string): Promise<void> {
+    return this.assertOwned(userToken, 'account', `/accounts/${encodeURIComponent(accountId)}`, accountId);
+  }
+
+  assertOwnedCard(userToken: string, cardId: string): Promise<void> {
+    return this.assertOwned(userToken, 'card', `/cards/${encodeURIComponent(cardId)}`, cardId);
+  }
+
+  private async assertOwned(
+    userToken: string,
+    kind: 'account' | 'card',
+    path: string,
+    id: string,
+  ): Promise<void> {
+    const response = await fetch(`${this.transactionsApiBaseUrl}${path}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${userToken}`, ...outgoingTraceHeaders() },
+    });
+    if (response.status === 404) {
+      throw new LinkTargetNotFoundError(kind, id);
+    }
+    if (!response.ok) {
+      throw new Error(`Ownership check GET ${path} failed with status ${response.status}`);
+    }
+  }
+
   private async ensureAccessToken(): Promise<string> {
     if (this.accessToken && Date.now() < this.accessTokenExpiresAt) {
       return this.accessToken;
@@ -133,11 +173,14 @@ export class TransactionsMsImporterAdapter implements TransactionsImporter {
     path: string,
     pluggyTransactionId: string,
     body: unknown,
+    options: { rawIdempotencyKey?: boolean; redactBody?: boolean } = {},
   ): Promise<T> {
     const token = await this.ensureAccessToken();
-    const idempotencyKey = `banking-ms:${pluggyTransactionId}`;
+    const idempotencyKey = options.rawIdempotencyKey
+      ? pluggyTransactionId
+      : `banking-ms:${pluggyTransactionId}`;
     this.logger.debug(
-      `-> ${method} ${path} [${idempotencyKey}] ${JSON.stringify(body)}`,
+      `-> ${method} ${path} [${idempotencyKey}]${options.redactBody ? '' : ` ${JSON.stringify(body)}`}`,
     );
     const response = await fetch(`${this.transactionsApiBaseUrl}${path}`, {
       method,
@@ -157,10 +200,12 @@ export class TransactionsMsImporterAdapter implements TransactionsImporter {
         responseBody = '<unreadable body>';
       }
       this.logger.error(
-        `<- ${method} ${path} [${idempotencyKey}] failed with status ${response.status}: ${responseBody}`,
+        `<- ${method} ${path} [${idempotencyKey}] failed with status ${response.status}${options.redactBody ? '' : `: ${responseBody}`}`,
       );
-      throw new Error(
-        `Transactions import ${method} ${path} failed with status ${response.status}: ${responseBody}`,
+      throw new TransactionsApiError(
+        `Transactions import ${method} ${path} failed with status ${response.status}${options.redactBody ? '' : `: ${responseBody}`}`,
+        response.status,
+        responseBody,
       );
     }
     if (response.status === 204) {
@@ -168,7 +213,9 @@ export class TransactionsMsImporterAdapter implements TransactionsImporter {
       return undefined as T;
     }
     const json = await response.json();
-    this.logger.debug(`<- ${method} ${path} [${idempotencyKey}] ${response.status} ${JSON.stringify(json)}`);
+    this.logger.debug(
+      `<- ${method} ${path} [${idempotencyKey}] ${response.status}${options.redactBody ? '' : ` ${JSON.stringify(json)}`}`,
+    );
     return json as T;
   }
 }

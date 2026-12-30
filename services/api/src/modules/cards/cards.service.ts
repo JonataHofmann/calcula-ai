@@ -55,6 +55,16 @@ export class CardsService {
     return rows.map(CardConverter.toResponse);
   }
 
+  /** One of the user's cards; another user's (or missing) card is a 404. Used for ownership checks. */
+  async get(userId: string, id: string): Promise<CardResponseDto> {
+    const entity = await this.repo.findOne({ where: { id, userId } });
+    if (!entity) {
+      this.logger.warn(`Card ${id} not found for user ${userId}`);
+      throw new CreditCardNotFoundError(id);
+    }
+    return CardConverter.toResponse(entity);
+  }
+
   /**
    * Read-only overview per card for the assistant. `month` (YYYY-MM, default current) is the invoice's
    * reference month = the month of its due date (same convention as the invoice import). The invoice

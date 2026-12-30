@@ -47,3 +47,31 @@ export class ItemAlreadyUpdatingError extends Error {
     this.name = 'ItemAlreadyUpdatingConflictError';
   }
 }
+
+/** Pluggy refused the Client ID/Secret (401/403 on POST /auth). Mapped to 422 `pluggy_invalid_credentials` by pluggy-sync. */
+export class PluggyInvalidCredentialsError extends Error {
+  constructor() {
+    super('Pluggy rejected the supplied credentials');
+    this.name = 'PluggyInvalidCredentialsError';
+  }
+}
+
+/** The account/credit card a link points at does not exist (or belongs to another user): 404. */
+export class LinkTargetNotFoundError extends Error {
+  constructor(kind: 'account' | 'card', id: string) {
+    super(`Link target ${kind} not found: ${id}`);
+    this.name = 'LinkTargetNotFoundError';
+  }
+}
+
+/** Non-2xx answer of the API-MS to a service-to-service call. `responseBody` is for programmatic use only (never logged). */
+export class TransactionsApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly responseBody: string,
+  ) {
+    super(message);
+    this.name = 'TransactionsApiError';
+  }
+}

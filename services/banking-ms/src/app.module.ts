@@ -5,6 +5,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from './common/auth.module';
 import { HealthModule } from './modules/health/health.module';
 import { BankConnectionsModule } from './modules/bank-connections/bank-connections.module';
+import { PluggySyncModule } from './modules/pluggy-sync/pluggy-sync.module';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { BankConnectionsModule } from './modules/bank-connections/bank-connectio
     AuthModule,
     HealthModule,
     BankConnectionsModule,
+    PluggySyncModule,
   ],
 })
 export class AppModule {}

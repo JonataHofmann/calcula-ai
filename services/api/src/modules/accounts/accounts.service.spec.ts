@@ -103,6 +103,13 @@ describe('AccountsService', () => {
     );
   });
 
+  it('gets own account by id and 404s for another user\'s or a missing account', async () => {
+    const created = await service.create(USER_A, validInput);
+    expect(await service.get(USER_A, created.id)).toMatchObject({ id: created.id, name: 'Conta Corrente' });
+    await expect(service.get(USER_B, created.id)).rejects.toBeInstanceOf(AccountNotFoundError);
+    await expect(service.get(USER_A, 'missing')).rejects.toBeInstanceOf(AccountNotFoundError);
+  });
+
   it('isolates accounts by user in listing', async () => {
     await service.create(USER_A, validInput);
     await service.create(USER_B, { ...validInput, name: 'Poupança' });

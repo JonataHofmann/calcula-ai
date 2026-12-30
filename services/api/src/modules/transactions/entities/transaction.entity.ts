@@ -95,6 +95,10 @@ export class TransactionEntity {
   @Column({ name: 'external_id', type: 'uuid', nullable: true })
   externalId!: string | null;
 
+  // Preenchida só por ações do usuário (editar/efetivar/desefetivar); a importação sincronizada não toca.
+  @Column({ name: 'user_edited_at', type: 'timestamptz', nullable: true })
+  userEditedAt!: Date | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 

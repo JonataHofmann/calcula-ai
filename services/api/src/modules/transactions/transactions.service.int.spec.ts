@@ -613,4 +613,63 @@ maybe('TransactionsService (integration)', () => {
       expect(await cardRows()).toHaveLength(0);
     });
   });
+
+  describe('importSyncedBatch (atomic)', () => {
+    const create = (over: Record<string, unknown> = {}) => ({
+      externalId: randomUUID(),
+      description: 'PADARIA X',
+      amount: '23.50',
+      date: '2026-12-27',
+      type: 'expense' as const,
+      accountId: ACC,
+      creditCardId: null,
+      installmentNumber: null,
+      installmentCount: null,
+      ...over,
+    });
+    const unclassified = () =>
+      dataSource.getRepository(CategoryEntity).find({ where: { ownerId: USER_A, name: 'A classificar' } });
+
+    afterEach(async () => {
+      await dataSource.getRepository(CategoryEntity).delete({ ownerId: USER_A });
+    });
+
+    it("404s for a card of another user and writes nothing", async () => {
+      await expect(
+        service.importSyncedBatch({
+          userId: USER_A,
+          creates: [create(), create({ accountId: null, creditCardId: CARD_B, description: 'LOJA' })],
+          updates: [],
+          deletes: [],
+        }),
+      ).rejects.toBeInstanceOf(ReferenceNotFoundError);
+      expect(await txEntities.count()).toBe(0);
+      expect(await unclassified()).toHaveLength(0);
+    });
+
+    it('rolls back everything (rows and the new "A classificar") when a later create fails', async () => {
+      await expect(
+        service.importSyncedBatch({
+          userId: USER_A,
+          creates: [create(), create({ description: 'x'.repeat(200), amount: '1.00' })],
+          updates: [],
+          deletes: [],
+        }),
+      ).rejects.toThrow();
+      expect(await txEntities.count()).toBe(0);
+      expect(await unclassified()).toHaveLength(0);
+    });
+
+    it('commits rows and the "A classificar" category together on success', async () => {
+      const { results } = await service.importSyncedBatch({
+        userId: USER_A,
+        creates: [create()],
+        updates: [],
+        deletes: [],
+      });
+      expect(results[0]?.outcome).toBe('created');
+      expect(await txEntities.count()).toBe(1);
+      expect(await unclassified()).toHaveLength(1);
+    });
+  });
 });

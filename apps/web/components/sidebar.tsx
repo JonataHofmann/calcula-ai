@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 import { NAV_ITEMS } from '../features/navigation/nav-items';
+import { usePluggyStatus } from '../features/pluggy-sync/use-pluggy-sync';
 import { useAppDispatch, useAppSelector } from '../hooks/use-store';
 import { logout } from '../services/auth-api';
 import { closeSidebarMobile } from '../store/ui-slice';
@@ -46,6 +47,7 @@ export function Sidebar() {
   const pathname = usePathname();
   const sidebarMobileOpen = useAppSelector((state) => state.ui.sidebarMobileOpen);
   const dispatch = useAppDispatch();
+  const needsAttention = usePluggyStatus().data?.needsAttention === true;
 
   const previousPathname = useRef(pathname);
   useEffect(() => {
@@ -88,6 +90,7 @@ export function Sidebar() {
         {NAV_ITEMS.map((item) => {
           const active = pathname === item.href;
           const Icon = item.icon;
+          const showBadge = item.badge === 'attention' && needsAttention;
           return (
             <Link
               key={item.href}
@@ -107,6 +110,14 @@ export function Sidebar() {
                 />
               ) : null}
               <Icon className="h-5.5 w-5.5" aria-hidden="true" />
+              {showBadge ? (
+                <span
+                  role="status"
+                  aria-label="Atenção necessária"
+                  data-testid="nav-badge"
+                  className="bg-warning ring-nav-bg absolute top-1.5 right-1.5 h-2.5 w-2.5 rounded-full ring-2"
+                />
+              ) : null}
               <span
                 role="tooltip"
                 className="bg-text text-text-foreground pointer-events-none absolute top-1/2 left-full z-50 ml-3 -translate-y-1/2 rounded-md px-2 py-1 text-xs whitespace-nowrap opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
@@ -165,6 +176,7 @@ export function Sidebar() {
           {NAV_ITEMS.map((item) => {
             const active = pathname === item.href;
             const Icon = item.icon;
+            const showBadge = item.badge === 'attention' && needsAttention;
             return (
               <Link
                 key={item.href}
@@ -179,6 +191,14 @@ export function Sidebar() {
               >
                 <Icon className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
                 {item.label}
+                {showBadge ? (
+                  <span
+                    role="status"
+                    aria-label="Atenção necessária"
+                    data-testid="nav-badge"
+                    className="bg-warning ml-auto h-2.5 w-2.5 rounded-full"
+                  />
+                ) : null}
               </Link>
             );
           })}

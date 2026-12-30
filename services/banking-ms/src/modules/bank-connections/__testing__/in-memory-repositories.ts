@@ -15,6 +15,8 @@ import type {
   CreateSyncedAccountInput,
   CreateSyncedCardInput,
   ImportTransactionInput,
+  SyncedBatchInput,
+  SyncedBatchResponse,
   TransactionsImporter,
   UpdateTransactionInput,
 } from '../transactions-importer.port';
@@ -130,6 +132,10 @@ export class FakePluggyClient implements PluggyClient {
   forceRefreshCalls: string[] = [];
   listTransactionsCalls: Array<{ accountId: string; from: Date }> = [];
 
+  async authenticate(): Promise<void> {
+    /* credentials are always accepted by this fake */
+  }
+
   addItem(itemId: string, item: Omit<PluggyItem, 'id'>): this {
     this.items.set(itemId, { id: itemId, ...item });
     return this;
@@ -189,6 +195,17 @@ export class FakeTransactionsImporter implements TransactionsImporter {
   }
   async deleteTransaction(userId: string, pluggyTransactionId: string): Promise<void> {
     this.deleted.push({ userId, pluggyTransactionId });
+  }
+  readonly batches: Array<{ input: SyncedBatchInput; idempotencyKey: string }> = [];
+  async importBatch(input: SyncedBatchInput, idempotencyKey: string): Promise<SyncedBatchResponse> {
+    this.batches.push({ input, idempotencyKey });
+    return { results: [] };
+  }
+  async assertOwnedAccount(): Promise<void> {
+    /* ownership is not exercised by the 006 specs */
+  }
+  async assertOwnedCard(): Promise<void> {
+    /* ownership is not exercised by the 006 specs */
   }
   async createSyncedAccount(input: CreateSyncedAccountInput): Promise<{ id: string }> {
     this.createdAccounts.push(input);

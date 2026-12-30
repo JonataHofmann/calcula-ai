@@ -54,11 +54,14 @@ import { TransactionsService } from './transactions.service';
 import { TransactionConverter } from './converters/transaction.converter';
 import { TransactionResponseDto } from './dto/transaction-response.dto';
 import {
+  importSyncedBatchInput,
   importSyncedTransactionInput,
   patchSyncedTransactionInput,
   userIdSchema,
+  type ImportSyncedBatchInput,
   type ImportSyncedTransactionInput,
   type PatchSyncedTransactionInput,
+  type SyncedBatchResult,
   type SyncedImportResult,
 } from './import-synced-transaction.schemas';
 
@@ -161,7 +164,7 @@ export class TransactionsController {
     @Query(new ZodValidationPipe(categorySuggestionsQuery)) query: CategorySuggestionsQuery,
   ): Promise<CategorySuggestionResult> {
     this.logger.log(`GET /transactions/category-suggestions user=${user.id}`);
-    return this.transactions.suggestCategories(user.id, query.descriptions);
+    return this.transactions.suggestCategories(user.id, 'expense', query.descriptions);
   }
 
   // --- projection estimates (projection-only rows; declared before ':id' so the static path wins) ---
@@ -271,6 +274,22 @@ export class TransactionsController {
       throw new BadRequestException({ code: 'VALIDATION', message: 'Idempotency-Key header is required' });
     }
     return this.transactions.importSyncedCreate(input);
+  }
+
+  /** Feature 011: one item's creates/updates/deletes in a single DB transaction (banking-ms only). */
+  @Post('synced-import/batch')
+  @HttpCode(200)
+  @UseGuards(ServiceAccountGuard)
+  async importSyncedBatch(
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Body(new ZodValidationPipe(importSyncedBatchInput)) input: ImportSyncedBatchInput,
+  ): Promise<SyncedBatchResult> {
+    if (!idempotencyKey) {
+      throw new BadRequestException({ code: 'VALIDATION', message: 'Idempotency-Key header is required' });
+    }
+    // Logged only: replays are safe because externalId/equivalence/installment reuse prevent new writes.
+    this.logger.log(`POST /transactions/synced-import/batch key=${idempotencyKey} user=${input.userId}`);
+    return this.transactions.importSyncedBatch(input);
   }
 
   @Patch('synced-import/:externalId')

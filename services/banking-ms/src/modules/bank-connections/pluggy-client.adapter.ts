@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ItemAlreadyUpdatingError } from './errors';
+import { ItemAlreadyUpdatingError, PluggyInvalidCredentialsError } from './errors';
 import type {
   PluggyAccount,
   PluggyClient,
@@ -52,7 +52,12 @@ interface PluggyTransactionResponse {
   date: string;
   type: 'CREDIT' | 'DEBIT';
   status: 'PENDING' | 'POSTED';
-  creditCardMetadata: { installmentNumber: number | null; totalInstallments: number | null } | null;
+  creditCardMetadata: {
+    installmentNumber: number | null;
+    totalInstallments: number | null;
+    billPostDate?: string | null;
+  } | null;
+  category?: string | null;
 }
 
 interface PluggyAuthResponse {
@@ -104,19 +109,34 @@ export class PluggyClientAdapter implements PluggyClient {
     return response.results.map(toAccount);
   }
 
-  async listTransactions(accountId: string, from: Date): Promise<PluggyTransaction[]> {
-    const fromDate = from.toISOString().slice(0, 10);
+  async authenticate(): Promise<void> {
+    await this.fetchApiKey();
+  }
+
+  /**
+   * GET /v2/transactions (cursor). The page-based GET /transactions is deprecated (410). v2 accepts only
+   * accountId/dateFrom/dateTo/after and always pages by 500; the opaque `after` cursor is taken from `next`
+   * and the query is rebuilt with our own filters.
+   */
+  async listTransactions(accountId: string, from: Date, to?: Date): Promise<PluggyTransaction[]> {
     const transactions: PluggyTransactionResponse[] = [];
-    let path: string | null =
-      `/v2/transactions?accountId=${encodeURIComponent(accountId)}&dateFrom=${fromDate}`;
-    while (path) {
-      const response: { results: PluggyTransactionResponse[]; next: string | null } = await this.request<{
-        results: PluggyTransactionResponse[];
-        next: string | null;
-      }>('GET', path);
+    const seenCursors = new Set<string>();
+    let after: string | null = null;
+    do {
+      const params = new URLSearchParams({ accountId, dateFrom: from.toISOString().slice(0, 10) });
+      if (to) params.set('dateTo', to.toISOString().slice(0, 10));
+      if (after) params.set('after', after);
+      const response: { results: PluggyTransactionResponse[]; next?: string | null } = await this.request(
+        'GET',
+        `/v2/transactions?${params.toString()}`,
+      );
       transactions.push(...response.results);
-      path = response.next ? `/v2/transactions${response.next}` : null;
-    }
+      after = response.next ? new URLSearchParams(response.next.replace(/^\?/, '')).get('after') : null;
+      if (after) {
+        if (seenCursors.has(after)) throw new Error('Pluggy returned a repeated pagination cursor');
+        seenCursors.add(after);
+      }
+    } while (after);
     return transactions.map(toTransaction);
   }
 
@@ -124,18 +144,25 @@ export class PluggyClientAdapter implements PluggyClient {
     if (this.apiKey && Date.now() < this.apiKeyExpiresAt) {
       return this.apiKey;
     }
+    return this.fetchApiKey();
+  }
+
+  private async fetchApiKey(): Promise<string> {
     const response = await fetch(`${this.baseUrl}/auth`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ clientId: this.clientId, clientSecret: this.clientSecret }),
     });
+    if (response.status === 401 || response.status === 403) {
+      throw new PluggyInvalidCredentialsError();
+    }
     if (!response.ok) {
       throw new Error(`Pluggy authentication failed with status ${response.status}`);
     }
     const data = (await response.json()) as PluggyAuthResponse;
     this.apiKey = data.apiKey;
     this.apiKeyExpiresAt = Date.now() + API_KEY_TTL_MS;
-    return this.apiKey;
+    return data.apiKey;
   }
 
   private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -146,12 +173,30 @@ export class PluggyClientAdapter implements PluggyClient {
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
     if (!response.ok) {
+      const reason = await readErrorReason(response);
       throw new PluggyApiError(
-        `Pluggy request ${method} ${path} failed with status ${response.status}`,
+        `Pluggy request ${method} ${path} failed with status ${response.status}${reason ? `: ${reason}` : ''}`,
         response.status,
       );
     }
     return (await response.json()) as T;
+  }
+}
+
+/** Pluggy's own error message (`{ message }` or plain text), bounded. Pluggy never echoes credentials. */
+async function readErrorReason(response: Response): Promise<string> {
+  try {
+    const text = (await response.text()).trim();
+    if (!text) return '';
+    try {
+      const parsed = JSON.parse(text) as { message?: unknown; code?: unknown };
+      if (typeof parsed.message === 'string') return parsed.message.slice(0, 300);
+    } catch {
+      // not JSON: fall through to the raw text
+    }
+    return text.slice(0, 300);
+  } catch {
+    return '';
   }
 }
 
@@ -197,5 +242,7 @@ function toTransaction(response: PluggyTransactionResponse): PluggyTransaction {
     type: response.type,
     status: response.status,
     creditCardMetadata: response.creditCardMetadata,
+    category: response.category ?? null,
+    raw: response,
   };
 }

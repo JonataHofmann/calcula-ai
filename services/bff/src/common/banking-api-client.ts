@@ -15,6 +15,10 @@ export class BankingApiClient {
     return proxyRequest<T>(this.service, this.base, 'POST', path, opts);
   }
 
+  async put<T>(path: string, opts: ApiRequestOptions): Promise<T> {
+    return proxyRequest<T>(this.service, this.base, 'PUT', path, opts);
+  }
+
   async delete<T>(path: string, opts: ApiRequestOptions): Promise<T> {
     return proxyRequest<T>(this.service, this.base, 'DELETE', path, opts);
   }

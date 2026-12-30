@@ -164,6 +164,8 @@ function cloneTx(e: TransactionEntity): TransactionEntity {
 
 export type FakeTransactionRepo = Repository<TransactionEntity> & {
   store: Map<string, TransactionEntity>;
+  /** Repos handed out by `manager.getRepository(entity)`; wire with {@link linkFakeRepos}. */
+  linked: Map<unknown, unknown>;
 };
 
 /** Minimal `EntityManager` shape used by the transaction/save/delete batch operations. */
@@ -171,6 +173,7 @@ interface FakeManager {
   insert(entity: unknown, entities: TransactionEntity[]): Promise<void>;
   save(entities: TransactionEntity | TransactionEntity[]): Promise<TransactionEntity | TransactionEntity[]>;
   delete(entity: unknown, criteria: Record<string, unknown>): Promise<void>;
+  getRepository(entity: unknown): unknown;
   transaction<T>(cb: (m: FakeManager) => Promise<T>): Promise<T>;
 }
 
@@ -187,7 +190,11 @@ export function makeFakeTransactionRepo(seed: TransactionEntity[] = []): FakeTra
     }
   };
 
+  const linked = new Map<unknown, unknown>();
   const manager: FakeManager = {
+    getRepository(entity: unknown) {
+      return linked.get(entity) ?? (fake as unknown);
+    },
     async insert(_entity: unknown, entities: TransactionEntity[]) {
       putMany(entities);
     },
@@ -198,13 +205,22 @@ export function makeFakeTransactionRepo(seed: TransactionEntity[] = []): FakeTra
     async delete(_entity: unknown, criteria: Record<string, unknown>) {
       removeMatching(criteria);
     },
+    // Snapshot/restore of the transaction store emulates a DB rollback when the callback throws.
     async transaction<T>(cb: (m: FakeManager) => Promise<T>): Promise<T> {
-      return cb(manager);
+      const snapshot = new Map([...store.entries()].map(([id, e]) => [id, cloneTx(e)]));
+      try {
+        return await cb(manager);
+      } catch (error) {
+        store.clear();
+        for (const [id, e] of snapshot) store.set(id, e);
+        throw error;
+      }
     },
   };
 
   const fake = {
     store,
+    linked,
     manager,
     async insert(entity: TransactionEntity) {
       putMany(entity);
@@ -282,6 +298,20 @@ export function makeFakeTransactionRepo(seed: TransactionEntity[] = []): FakeTra
   };
 
   return fake as unknown as FakeTransactionRepo;
+}
+
+/** Makes `txRepo.manager.getRepository(Entity)` return the given fakes (batch import runs inside a manager transaction). */
+export function linkFakeRepos(
+  txRepo: FakeTransactionRepo,
+  repos: {
+    category: Repository<CategoryEntity>;
+    account: Repository<AccountEntity>;
+    card: Repository<CreditCardEntity>;
+  },
+): void {
+  txRepo.linked.set(CategoryEntity, repos.category);
+  txRepo.linked.set(AccountEntity, repos.account);
+  txRepo.linked.set(CreditCardEntity, repos.card);
 }
 
 // --- reference repository fakes -------------------------------------------------------------------
@@ -428,6 +458,7 @@ export function transactionEntity(overrides: Partial<TransactionEntity> = {}): T
     creditCardId: null,
     source: 'manual' as TransactionSource,
     externalId: null,
+    userEditedAt: null,
     createdAt: now,
     updatedAt: now,
   } satisfies Partial<TransactionEntity>, overrides);

@@ -26,7 +26,15 @@ import type {
   UpdateTransactionInput,
 } from '@finance/contracts';
 import { normalizeDescription } from './normalize-description';
-import { invoiceDueDate, invoiceDueDateForPurchase, referenceMonthWindow } from './billing-cycle';
+import {
+  invoiceDueDate,
+  invoiceDueDateForBillPostDate,
+  invoiceDueDateForPurchase,
+  isBillClosed,
+  isInvoiceClosed,
+  referenceMonthWindow,
+} from './billing-cycle';
+import { stripInstallmentSuffix, withInstallmentNumber } from './installment-description';
 import { CategoryEntity } from '../categories/entities/category.entity';
 import { AccountEntity } from '../accounts/entities/account.entity';
 import { CreditCardEntity } from '../cards/entities/credit-card.entity';
@@ -44,9 +52,15 @@ import {
   type ListedTransaction,
 } from './transactions.types';
 import type {
+  ImportSyncedBatchInput,
   ImportSyncedTransactionInput,
   PatchSyncedTransactionInput,
+  SyncedBatchCreate,
+  SyncedBatchOpResult,
+  SyncedBatchResult,
+  SyncedBatchUpdate,
   SyncedImportResult,
+  SyncedTransactionSnapshot,
 } from './import-synced-transaction.schemas';
 
 const SORT_COLUMN: Record<TransactionSort, string> = {
@@ -304,6 +318,7 @@ export class TransactionsService {
 
     if (singleScope) {
       target.update(patch);
+      target.markUserEdited();
       await this.saveOne(target);
       this.logger.log(`Updated transaction ${id} for user ${userId}`);
       return [target];
@@ -320,7 +335,10 @@ export class TransactionsService {
     const groupPatch = { ...patch };
     delete groupPatch.dueDate;
     delete groupPatch.purchaseDate;
-    for (const t of targets) t.update(groupPatch);
+    for (const t of targets) {
+      t.update(groupPatch);
+      t.markUserEdited();
+    }
     await this.saveMany(targets);
     this.logger.log(`Updated ${targets.length} transaction(s) in group ${target.groupId} for user ${userId}`);
     return targets;
@@ -384,6 +402,7 @@ export class TransactionsService {
       date: input.date ? new Date(input.date) : undefined,
       amount: input.amount,
     });
+    transaction.markUserEdited();
 
     const next = await this.materializeNext(userId, transaction);
     await this.saveOne(transaction);
@@ -403,6 +422,7 @@ export class TransactionsService {
       throw new TransactionNotFoundError(id);
     }
     transaction.undoEffectuate();
+    transaction.markUserEdited();
     await this.saveOne(transaction);
     this.logger.log(`Undid effectuation of transaction ${id} for user ${userId}`);
     return transaction;
@@ -754,37 +774,21 @@ export class TransactionsService {
   }
 
   /**
-   * For each requested description, the category of the user's most recent expense with the
-   * same normalized description (trim/lowercase/collapsed spaces), or null when none exists.
+   * For each requested description, the category of the user's most recent transaction of the
+   * given `type` with the same normalized description (trim/lowercase/collapsed spaces), or null when none exists.
    * Scoped to the user; used by invoice import to pre-fill categories (FR-011). One row per
    * requested description, preserving the original text and order.
    */
   async suggestCategories(
     userId: string,
+    type: TransactionType,
     descriptions: string[],
   ): Promise<CategorySuggestionResult> {
     this.logger.log(`Suggesting categories for ${descriptions.length} description(s), user ${userId}`);
-    const targets = new Set(descriptions.map(normalizeDescription));
-
-    const rows = await this.txRepo.find({
-      where: { userId, type: 'expense' },
-      order: { dueDate: 'DESC', createdAt: 'DESC' },
-    });
-
-    // rows are newest-first: the first match for a normalized description wins.
-    // Match on the raw imported text when present so a renamed row still matches
-    // the merchant string sent by the importer.
-    const byNormalized = new Map<string, string>();
-    for (const row of rows) {
-      const norm = normalizeDescription(row.originalDescription ?? row.description);
-      if (targets.has(norm) && !byNormalized.has(norm)) {
-        byNormalized.set(norm, row.categoryId);
-      }
-    }
-
+    const history = await buildCategoryHistory(this.txRepo, userId, type);
     return descriptions.map((description) => ({
       description,
-      categoryId: byNormalized.get(normalizeDescription(description)) ?? null,
+      categoryId: history.get(normalizeDescription(description)) ?? null,
     }));
   }
 
@@ -1056,6 +1060,380 @@ export class TransactionsService {
       throw new TransactionNotFoundError(externalId);
     }
     await this.deleteOne(transaction.id, userId);
+  }
+
+  // --- synced batch import (feature 011; service-to-service, banking-ms only) ---
+
+  /**
+   * Applies one item's worth of Pluggy changes atomically (FR-026): a single DB transaction, in
+   * the order deletes -> updates -> creates (D1: Pluggy may swap the id of a pending transaction
+   * when it posts; removing the old row first keeps the new one from being dropped as an
+   * equivalent). Any error rolls everything back, including a freshly created "A classificar".
+   * `userId` comes from the body (service account, rule 2 exception); every query is scoped by it.
+   * Never logs descriptions or amounts.
+   */
+  async importSyncedBatch(input: ImportSyncedBatchInput): Promise<SyncedBatchResult> {
+    const { userId, creates, updates, deletes } = input;
+    this.logger.log(
+      `Synced batch for user ${userId}: creates=${creates.length} updates=${updates.length} deletes=${deletes.length}`,
+    );
+
+    const results = await this.txRepo.manager.transaction(async (manager) => {
+      const repos: BatchRepos = {
+        tx: manager.getRepository(TransactionEntity),
+        category: manager.getRepository(CategoryEntity),
+        account: manager.getRepository(AccountEntity),
+        card: manager.getRepository(CreditCardEntity),
+      };
+      const cards = new Map<string, CreditCardEntity>();
+      await this.assertBatchReferences(repos, userId, creates, cards);
+
+      const out: SyncedBatchOpResult[] = [];
+      for (const d of deletes) out.push(await this.batchDelete(repos, userId, d.externalId, d.force === true));
+      for (const u of updates) out.push(await this.batchUpdate(repos, userId, u, cards));
+
+      const categories = new BatchCategoryResolver(repos, userId);
+      const knownGroups = new Map<string, string>();
+      for (const c of creates) {
+        out.push(await this.batchCreate(repos, userId, c, cards, categories, knownGroups));
+      }
+      return out;
+    });
+
+    this.logger.log(
+      `Synced batch for user ${userId} done: ${results.map((r) => r.outcome).join(',')}`,
+    );
+    return { results };
+  }
+
+  /** Every account/card referenced by a create must belong to the user, else 404 for the whole call. */
+  private async assertBatchReferences(
+    repos: BatchRepos,
+    userId: string,
+    creates: SyncedBatchCreate[],
+    cards: Map<string, CreditCardEntity>,
+  ): Promise<void> {
+    for (const accountId of new Set(creates.map((c) => c.accountId).filter(isString))) {
+      const ok = await repos.account.exists({ where: { id: accountId, userId } });
+      if (!ok) throw new ReferenceNotFoundError('account', accountId);
+    }
+    for (const cardId of new Set(creates.map((c) => c.creditCardId).filter(isString))) {
+      await this.batchCard(repos, userId, cardId, cards);
+    }
+  }
+
+  private async batchCard(
+    repos: BatchRepos,
+    userId: string,
+    cardId: string,
+    cards: Map<string, CreditCardEntity>,
+  ): Promise<CreditCardEntity> {
+    const cached = cards.get(cardId);
+    if (cached) return cached;
+    const card = await repos.card.findOne({ where: { id: cardId, userId } });
+    if (!card) throw new ReferenceNotFoundError('card', cardId);
+    cards.set(cardId, card);
+    return card;
+  }
+
+  private async batchDelete(
+    repos: BatchRepos,
+    userId: string,
+    externalId: string,
+    force: boolean,
+  ): Promise<SyncedBatchOpResult> {
+    const row = await repos.tx.findOne({ where: { externalId, userId } });
+    if (!row) return { op: 'delete', externalId, outcome: 'not_found', transaction: null };
+    if (row.userEditedAt && !force) {
+      return { op: 'delete', externalId, outcome: 'skipped_user_edited', transaction: null };
+    }
+    const snapshot = toSnapshot(toDomain(row));
+
+    // Deleting a reported parcel also drops the later parcels projected from it (no external_id,
+    // never touched by the user) so the future invoices stop carrying a purchase that is gone.
+    const removedInstallmentIds: string[] = [];
+    if (row.groupId && row.recurrence === 'installment' && row.installmentNumber !== null) {
+      const group = await repos.tx.find({ where: { groupId: row.groupId, userId } });
+      for (const sibling of group) {
+        if (
+          (sibling.installmentNumber ?? 0) > row.installmentNumber &&
+          sibling.externalId === null &&
+          sibling.userEditedAt === null
+        ) {
+          await repos.tx.delete({ id: sibling.id, userId });
+          removedInstallmentIds.push(sibling.id);
+        }
+      }
+    }
+    await repos.tx.delete({ id: row.id, userId });
+    return { op: 'delete', externalId, outcome: 'removed', transaction: snapshot, removedInstallmentIds };
+  }
+
+  private async batchUpdate(
+    repos: BatchRepos,
+    userId: string,
+    input: SyncedBatchUpdate,
+    cards: Map<string, CreditCardEntity>,
+  ): Promise<SyncedBatchOpResult> {
+    const { externalId } = input;
+    const row = await repos.tx.findOne({ where: { externalId, userId } });
+    if (!row) return { op: 'update', externalId, outcome: 'not_found', transaction: null };
+    if (row.userEditedAt) {
+      return { op: 'update', externalId, outcome: 'skipped_user_edited', transaction: null };
+    }
+
+    const transaction = toDomain(row);
+    const day = parseDay(input.date);
+    const patch: Partial<UpdateTransactionAttributes> = {
+      description: input.description,
+      amount: input.amount,
+    };
+    if (row.creditCardId) {
+      const card = await this.batchCard(repos, userId, row.creditCardId, cards);
+      // A real installment parcel keeps its purchase date and due date (the original purchase
+      // date is fixed; only description/amount follow the provider). Other card rows recompute.
+      if (row.recurrence !== 'installment') {
+        patch.purchaseDate = day;
+        patch.dueDate = invoiceDueDateOf(input.billPostDate, day, card);
+      }
+      // Installment metadata is only editable on informational `single` rows; a real
+      // installment group keeps its numbering (future parcels are never rewritten here).
+      if (row.recurrence === 'single') {
+        patch.installmentNumber = input.installmentNumber ?? null;
+        patch.installmentCount = input.installmentCount ?? null;
+      }
+    } else {
+      patch.dueDate = day;
+    }
+    transaction.update(patch);
+    if (!row.creditCardId) transaction.resyncEffectuation(day, input.amount);
+    await repos.tx.save(toEntity(transaction));
+    return { op: 'update', externalId, outcome: 'updated', transaction: toSnapshot(transaction) };
+  }
+
+  private async batchCreate(
+    repos: BatchRepos,
+    userId: string,
+    c: SyncedBatchCreate,
+    cards: Map<string, CreditCardEntity>,
+    categories: BatchCategoryResolver,
+    knownGroups: Map<string, string>,
+  ): Promise<SyncedBatchOpResult> {
+    const externalId = c.externalId;
+    const existing = await repos.tx.findOne({ where: { externalId, userId } });
+    if (existing) {
+      return {
+        op: 'create', externalId, outcome: 'duplicate_external',
+        transaction: null, matchedTransactionId: existing.id,
+      };
+    }
+
+    const day = parseDay(c.date);
+    const card = c.creditCardId ? await this.batchCard(repos, userId, c.creditCardId, cards) : null;
+    const categoryId = await categories.resolve(c.type, c.description);
+
+    // Parcelas em cartão: reaproveitam/geram o parcelamento e NÃO passam pela equivalência (N1).
+    if (card && c.creditCardId && c.installmentNumber && c.installmentCount) {
+      return this.batchCreateCardInstallment(
+        repos, userId, c, card, day, categoryId, knownGroups,
+      );
+    }
+
+    // Dados de parcela em conta são ignorados: a linha é gravada como avulsa.
+    const equivalent = await this.findEquivalent(repos.tx, userId, c, day);
+    if (equivalent) {
+      return {
+        op: 'create', externalId, outcome: 'duplicate_equivalent',
+        transaction: null, matchedTransactionId: equivalent.id,
+      };
+    }
+
+    const transaction = Transaction.create({
+      id: randomUUID(),
+      userId,
+      description: c.description,
+      dueDate: card ? invoiceDueDateOf(c.billPostDate, day, card) : day,
+      purchaseDate: card ? day : null,
+      amount: c.amount,
+      recurrence: 'single',
+      type: c.type,
+      categoryId,
+      accountId: c.accountId,
+      creditCardId: c.creditCardId,
+      source: 'synced',
+      externalId,
+    });
+    // Conta: o lançamento já aconteceu — entra paga, efetivada na data/valor da transação.
+    if (!card) transaction.effectuate({ date: day, amount: c.amount });
+    // Cartão: fatura já fechada entra paga (não há o que "efetivar" depois).
+    else settleIfInvoiceClosed(transaction, card, new Date(), c.billPostDate);
+    await repos.tx.insert(toEntity(transaction));
+    return { op: 'create', externalId, outcome: 'created', transaction: toSnapshot(transaction) };
+  }
+
+  private async batchCreateCardInstallment(
+    repos: BatchRepos,
+    userId: string,
+    c: SyncedBatchCreate,
+    card: CreditCardEntity,
+    day: Date,
+    categoryId: string,
+    knownGroups: Map<string, string>,
+  ): Promise<SyncedBatchOpResult> {
+    const number = c.installmentNumber as number;
+    const count = c.installmentCount as number;
+    const creditCardId = c.creditCardId as string;
+    const groupKey = `${creditCardId}|${normalizeDescription(stripInstallmentSuffix(c.description))}|${count}`;
+    const spec: InstallmentSpec = {
+      creditCardId,
+      description: c.description,
+      amount: c.amount,
+      count,
+      knownGroupId: knownGroups.get(groupKey) ?? null,
+    };
+
+    let outcome: SyncedBatchOpResult['outcome'];
+    let anchor: Transaction;
+    const claimable = await this.findExistingInstallment(repos.tx, userId, spec, number, true);
+    if (claimable) {
+      anchor = toDomain(claimable);
+      anchor.claimExternalId(c.externalId);
+      await repos.tx.save(toEntity(anchor));
+      outcome = 'claimed_installment';
+    } else {
+      anchor = Transaction.create({
+        id: randomUUID(),
+        userId,
+        description: c.description,
+        // Pluggy reports each parcel as its own monthly charge dated in that month (not the original
+        // purchase date), so the parcel's invoice comes from the reported date itself.
+        dueDate: invoiceDueDateOf(c.billPostDate, day, card),
+        purchaseDate: day,
+        amount: c.amount,
+        recurrence: 'installment',
+        type: c.type,
+        categoryId,
+        accountId: null,
+        creditCardId,
+        installmentNumber: number,
+        installmentCount: count,
+        groupId: spec.knownGroupId ?? randomUUID(),
+        source: 'synced',
+        externalId: c.externalId,
+      });
+      settleIfInvoiceClosed(anchor, card, new Date(), c.billPostDate);
+      await repos.tx.insert(toEntity(anchor));
+      outcome = 'created';
+    }
+    const groupId = anchor.groupId as string;
+    knownGroups.set(groupKey, groupId);
+
+    // Garante as parcelas N+1..T no mesmo grupo (só as que ainda não existem).
+    const projected: SyncedTransactionSnapshot[] = [];
+    for (let k = number + 1; k <= count; k += 1) {
+      const exists = await this.findExistingInstallment(
+        repos.tx, userId, { ...spec, knownGroupId: groupId }, k, false,
+      );
+      if (exists) continue;
+      const parcel = Transaction.create({
+        id: randomUUID(),
+        userId,
+        // A parcel number written in the description follows its parcel ("… 4/10" -> "… 7/10").
+        description: withInstallmentNumber(anchor.description, anchor.installmentNumber ?? number, k, count),
+        // Projected parcels advance one month at a time from the reported (or claimed) parcel.
+        dueDate: addMonthClamped(anchor.dueDate, k - number),
+        purchaseDate: addMonthClamped(anchor.purchaseDate ?? day, k - number),
+        amount: anchor.amount,
+        recurrence: 'installment',
+        type: anchor.type,
+        categoryId: anchor.categoryId,
+        accountId: null,
+        creditCardId,
+        installmentNumber: k,
+        installmentCount: count,
+        groupId,
+        source: 'synced',
+        externalId: null,
+      });
+      settleIfInvoiceClosed(parcel, card);
+      await repos.tx.insert(toEntity(parcel));
+      projected.push(toSnapshot(parcel));
+    }
+
+    return {
+      op: 'create',
+      externalId: c.externalId,
+      outcome,
+      transaction: toSnapshot(anchor),
+      ...(outcome === 'claimed_installment' ? { matchedTransactionId: anchor.id } : {}),
+      projectedInstallments: projected,
+    };
+  }
+
+  /**
+   * Looks up parcel `number` of an installment purchase on a card. Isolated on purpose: this
+   * criterion (same known group, or same normalized description + same amount + same total) is
+   * the contract's, and it misses when the last parcel differs by cents (33.33/33.33/33.34) —
+   * swap the matching rule here if that is decided. `onlyUnclaimed` restricts to rows without
+   * `external_id` (what a reported parcel may claim); projection only needs existence.
+   */
+  private async findExistingInstallment(
+    repo: Repository<TransactionEntity>,
+    userId: string,
+    spec: InstallmentSpec,
+    number: number,
+    onlyUnclaimed: boolean,
+  ): Promise<TransactionEntity | null> {
+    const rows = await repo.find({
+      where: {
+        userId,
+        creditCardId: spec.creditCardId,
+        installmentCount: spec.count,
+        installmentNumber: number,
+      },
+    });
+    const wanted = normalizeDescription(stripInstallmentSuffix(spec.description));
+    const amount = normalizeAmount(spec.amount);
+    return (
+      rows.find((r) => {
+        if (r.groupId === null) return false;
+        if (onlyUnclaimed && r.externalId !== null) return false;
+        if (spec.knownGroupId !== null && r.groupId === spec.knownGroupId) return true;
+        return rowMatchesInstallmentDescription(r, wanted) && normalizeAmount(r.amount) === amount;
+      }) ?? null
+    );
+  }
+
+  /**
+   * Existing non-installment row on the same account/card with the same day, amount and description.
+   * Only rows WITHOUT external_id (manual/invoice) count: a row that already carries an external_id
+   * is another Pluggy transaction (e.g. two identical purchases on the same day) and never makes a
+   * create equivalent (FR-021).
+   */
+  private async findEquivalent(
+    repo: Repository<TransactionEntity>,
+    userId: string,
+    c: SyncedBatchCreate,
+    day: Date,
+  ): Promise<TransactionEntity | null> {
+    const rows = await repo.find({
+      where: c.creditCardId
+        ? { userId, creditCardId: c.creditCardId, amount: c.amount }
+        : { userId, accountId: c.accountId as string, amount: c.amount },
+    });
+    const wanted = normalizeDescription(c.description);
+    const dayKey = day.toISOString().slice(0, 10);
+    return (
+      rows.find((r) => {
+        // Card rows compare the purchase date (rows without one never participate);
+        // account rows compare the transaction day, which is their due date.
+        const rowDay = c.creditCardId ? r.purchaseDate : r.dueDate;
+        if (!rowDay || rowDay.toISOString().slice(0, 10) !== dayKey) return false;
+        if (r.externalId !== null) return false;
+        if (r.installmentNumber !== null || r.installmentCount !== null) return false;
+        return rowMatchesDescription(r, wanted);
+      }) ?? null
+    );
   }
 
   // --- reference validation (folded from validate-references + lookups) ---
@@ -1333,6 +1711,7 @@ function toEntity(transaction: Transaction): TransactionEntity {
   entity.creditCardId = props.creditCardId;
   entity.source = props.source;
   entity.externalId = props.externalId;
+  entity.userEditedAt = props.userEditedAt;
   entity.createdAt = props.createdAt;
   entity.updatedAt = props.updatedAt;
   return entity;
@@ -1382,6 +1761,7 @@ function toDomain(row: TransactionEntity): Transaction {
     creditCardId: row.creditCardId,
     source: row.source as Transaction['source'],
     externalId: row.externalId,
+    userEditedAt: row.userEditedAt ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   });
@@ -1433,6 +1813,172 @@ function toResult(
     source: 'synced',
     externalId: transaction.externalId ?? '',
     pluggyStatus,
+  };
+}
+
+// --- synced batch helpers ---
+
+interface BatchRepos {
+  tx: Repository<TransactionEntity>;
+  category: Repository<CategoryEntity>;
+  account: Repository<AccountEntity>;
+  card: Repository<CreditCardEntity>;
+}
+
+interface InstallmentSpec {
+  creditCardId: string;
+  description: string;
+  amount: string;
+  count: number;
+  /** Group of this purchase already known in the current batch (matches regardless of amount). */
+  knownGroupId: string | null;
+}
+
+/** Category for a synced create: user history (same type) first, else the user's "A classificar". */
+class BatchCategoryResolver {
+  private readonly history = new Map<TransactionType, Map<string, string>>();
+  private readonly fallback = new Map<TransactionType, string>();
+
+  constructor(
+    private readonly repos: BatchRepos,
+    private readonly userId: string,
+  ) {}
+
+  async resolve(type: TransactionType, description: string): Promise<string> {
+    let history = this.history.get(type);
+    if (!history) {
+      history = await buildCategoryHistory(this.repos.tx, this.userId, type);
+      this.history.set(type, history);
+    }
+    return history.get(normalizeDescription(description)) ?? (await this.unclassified(type));
+  }
+
+  /** Find-or-create the user's "A classificar" category for the type (R7). */
+  private async unclassified(type: TransactionType): Promise<string> {
+    const cached = this.fallback.get(type);
+    if (cached) return cached;
+    const existing = await this.repos.category.findOne({
+      where: { ownerId: this.userId, type, name: UNCLASSIFIED_CATEGORY_NAME },
+    });
+    let id = existing?.id;
+    if (!id) {
+      const created = Object.assign(new CategoryEntity(), {
+        id: randomUUID(),
+        ownerId: this.userId,
+        parentId: null,
+        name: UNCLASSIFIED_CATEGORY_NAME,
+        type,
+        icon: 'tag',
+        color: 'slate',
+        isSystem: false,
+      });
+      await this.repos.category.insert(created);
+      id = created.id;
+    }
+    this.fallback.set(type, id);
+    return id;
+  }
+}
+
+const UNCLASSIFIED_CATEGORY_NAME = 'A classificar';
+
+/**
+ * normalized description -> category of the user's most recent transaction of `type`
+ * (newest first, first match wins). Matches on the raw imported text when present so a
+ * renamed row still matches the merchant string the importer sends.
+ */
+async function buildCategoryHistory(
+  repo: Repository<TransactionEntity>,
+  userId: string,
+  type: TransactionType,
+): Promise<Map<string, string>> {
+  const rows = await repo.find({
+    where: { userId, type },
+    order: { dueDate: 'DESC', createdAt: 'DESC' },
+  });
+  const byNormalized = new Map<string, string>();
+  for (const row of rows) {
+    const norm = normalizeDescription(row.originalDescription ?? row.description);
+    if (!byNormalized.has(norm)) byNormalized.set(norm, row.categoryId);
+  }
+  return byNormalized;
+}
+
+function isString(value: string | null): value is string {
+  return value !== null;
+}
+
+/** `YYYY-MM-DD` -> UTC midnight instant. */
+function parseDay(date: string): Date {
+  return new Date(`${date}T00:00:00.000Z`);
+}
+
+/** Exact decimal comparison key: drops leading zeros, no numeric parsing. */
+function normalizeAmount(amount: string): string {
+  return amount.replace(/^0+(?=\d)/, '');
+}
+
+/** Like {@link rowMatchesDescription} but ignoring a trailing "N/T" parcel marker on the row (`wanted` is already stripped). */
+function rowMatchesInstallmentDescription(row: TransactionEntity, wantedStripped: string): boolean {
+  return (
+    normalizeDescription(stripInstallmentSuffix(row.description)) === wantedStripped ||
+    (row.originalDescription !== null &&
+      normalizeDescription(stripInstallmentSuffix(row.originalDescription)) === wantedStripped)
+  );
+}
+
+function rowMatchesDescription(row: TransactionEntity, wantedNormalized: string): boolean {
+  return (
+    normalizeDescription(row.description) === wantedNormalized ||
+    (row.originalDescription !== null &&
+      normalizeDescription(row.originalDescription) === wantedNormalized)
+  );
+}
+
+/**
+ * Invoice due date of a card line: from the provider's bill statement date when reported (exact and
+ * independent of the card's configured closing day), else from the purchase date and the card's cycle.
+ */
+function invoiceDueDateOf(billPostDate: string | null | undefined, day: Date, card: CreditCardEntity): Date {
+  return billPostDate
+    ? invoiceDueDateForBillPostDate(parseDay(billPostDate), card.dueDay)
+    : invoiceDueDateForPurchase(day, card.closingDay, card.dueDay);
+}
+
+/**
+ * A card row whose invoice is already closed is created `paid` (effective on the invoice due date, or
+ * today when that date is still ahead) — closed and paid are one state for synced imports.
+ */
+function settleIfInvoiceClosed(
+  t: Transaction,
+  card: CreditCardEntity,
+  now: Date = new Date(),
+  billPostDate?: string | null,
+): void {
+  if (t.status !== 'pending') return;
+  // A bill with a statement date is already issued; otherwise fall back to the card's configured cycle.
+  const closed = billPostDate
+    ? isBillClosed(parseDay(billPostDate), now)
+    : isInvoiceClosed(t.dueDate, card.closingDay, card.dueDay, now);
+  if (!closed) return;
+  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  t.effectuate({ date: t.dueDate.getTime() <= today.getTime() ? t.dueDate : today, amount: t.amount });
+}
+
+function toSnapshot(t: Transaction): SyncedTransactionSnapshot {
+  return {
+    id: t.id,
+    description: t.description,
+    amount: t.amount,
+    date: (t.purchaseDate ?? t.dueDate).toISOString().slice(0, 10),
+    dueDate: t.dueDate.toISOString().slice(0, 10),
+    type: t.type,
+    status: t.status,
+    categoryId: t.categoryId,
+    accountId: t.accountId,
+    creditCardId: t.creditCardId,
+    installmentNumber: t.installmentNumber,
+    installmentCount: t.installmentCount,
   };
 }
 

@@ -10,17 +10,21 @@ export interface LoggerOptions {
   mixin?: () => Record<string, unknown>;
 }
 
-const REDACTED_PATHS = [
+export const REDACTED_PATHS = [
   'req.headers.authorization',
   'req.headers.cookie',
   'password',
   'token',
   'apiKey',
   'secret',
+  'clientSecret',
+  'client_secret',
   '*.password',
   '*.token',
   '*.apiKey',
   '*.secret',
+  '*.clientSecret',
+  '*.client_secret',
 ];
 
 /**

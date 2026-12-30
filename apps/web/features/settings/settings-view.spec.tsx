@@ -7,6 +7,16 @@ import { SettingsView } from './settings-view';
 
 const resetDataMock = vi.hoisted(() => vi.fn());
 
+vi.mock('../pluggy-sync/pluggy-sync-api', () => ({
+  getPluggyConfig: vi.fn().mockResolvedValue(null),
+  getPluggyStatus: vi
+    .fn()
+    .mockResolvedValue({ configured: false, needsAttention: false, reasons: [] }),
+  listPluggyItems: vi.fn().mockResolvedValue([]),
+  savePluggyConfig: vi.fn(),
+  startPluggyRun: vi.fn(),
+}));
+
 vi.mock('./settings-api', () => ({ resetData: resetDataMock }));
 
 afterEach(() => {

@@ -42,6 +42,16 @@ export class AccountsService {
     return rows.map(AccountConverter.toResponse);
   }
 
+  /** One of the user's accounts; another user's (or missing) account is a 404. Used for ownership checks. */
+  async get(userId: string, id: string): Promise<AccountResponseDto> {
+    const entity = await this.repo.findOne({ where: { id, userId } });
+    if (!entity) {
+      this.logger.warn(`Account ${id} not found for user ${userId}`);
+      throw new AccountNotFoundError(id);
+    }
+    return AccountConverter.toResponse(entity);
+  }
+
   /**
    * Read-only overview per account for the assistant (T040 definition, also recorded in
    * specs/010-family-finance-ai-chat/contracts/http-endpoints.md).

@@ -51,7 +51,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         ? exception.getStatus()
         : HttpStatus.INTERNAL_SERVER_ERROR;
 
-    const { message, error } = this.describe(exception, status);
+    const { message, error } = this.describe(exception);
 
     const body: ErrorBody = {
       statusCode: status,
@@ -93,7 +93,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
   }
 
   /** Extrai `message` + rótulo `error` de qualquer exceção. */
-  private describe(exception: unknown, status: number): { message: string; error: string } {
+  private describe(exception: unknown): { message: string; error: string } {
     if (exception instanceof HttpException) {
       const resp = exception.getResponse();
       if (typeof resp === 'string') {

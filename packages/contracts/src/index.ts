@@ -22,3 +22,4 @@ export * from './transactions/projection-estimate.js';
 export * from './bank-connections/bank-connection.js';
 export * from './bank-connections/connect-token.js';
 export * from './bank-connections/synced-transaction.js';
+export * from './pluggy-sync/index.js';

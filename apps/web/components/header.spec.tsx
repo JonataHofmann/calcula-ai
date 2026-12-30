@@ -1,5 +1,5 @@
 import { configureStore } from '@reduxjs/toolkit';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { uiReducer } from '../store/ui-slice';
@@ -13,10 +13,16 @@ vi.mock('../features/auth/use-session', () => ({
   useSession: () => sessionMock.value,
 }));
 
-const logoutMock = vi.hoisted(() => vi.fn());
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
-vi.mock('../services/auth-api', () => ({
-  logout: logoutMock,
+vi.mock('./period-selector', () => ({ PeriodSelector: () => null }));
+
+const pluggyStatusMock = vi.hoisted(() => ({
+  value: { data: undefined as unknown },
+}));
+
+vi.mock('../features/pluggy-sync/use-pluggy-sync', () => ({
+  usePluggyStatus: () => pluggyStatusMock.value,
 }));
 
 function renderHeader() {
@@ -30,9 +36,8 @@ function renderHeader() {
 
 afterEach(() => {
   cleanup();
-  vi.unstubAllGlobals();
-  logoutMock.mockReset();
   sessionMock.value = { user: undefined, isLoading: true };
+  pluggyStatusMock.value = { data: undefined };
 });
 
 describe('Header', () => {
@@ -52,32 +57,21 @@ describe('Header', () => {
     expect(screen.getByText('maria@ex.com')).toBeInTheDocument();
   });
 
-  it('logs out navigating to logoutUrl', async () => {
-    sessionMock.value = {
-      user: { id: 'kc-1', name: 'Maria', roles: [] },
-      isLoading: false,
-    };
-    logoutMock.mockResolvedValue('http://keycloak/logout');
-    const assign = vi.fn();
-    vi.stubGlobal('location', { assign });
-
+  it('shows an attention badge on the avatar linking to /configuracoes', () => {
+    sessionMock.value = { user: { id: 'kc-1', name: 'Maria', roles: [] }, isLoading: false };
+    pluggyStatusMock.value = { data: { configured: true, needsAttention: true, reasons: [] } };
     renderHeader();
-    fireEvent.click(screen.getByRole('button', { name: /Sair/ }));
-    await waitFor(() => expect(assign).toHaveBeenCalledWith('http://keycloak/logout'));
+    const badge = screen.getByRole('link', { name: 'Integração Pluggy precisa de atenção' });
+    expect(badge).toHaveAttribute('href', '/configuracoes');
   });
 
-  it('falls back to / when logoutUrl is null', async () => {
-    sessionMock.value = {
-      user: { id: 'kc-1', name: 'Maria', roles: [] },
-      isLoading: false,
-    };
-    logoutMock.mockResolvedValue(null);
-    const assign = vi.fn();
-    vi.stubGlobal('location', { assign });
-
+  it('hides the attention badge when nothing needs attention', () => {
+    sessionMock.value = { user: { id: 'kc-1', name: 'Maria', roles: [] }, isLoading: false };
+    pluggyStatusMock.value = { data: { configured: true, needsAttention: false, reasons: [] } };
     renderHeader();
-    fireEvent.click(screen.getByRole('button', { name: /Sair/ }));
-    await waitFor(() => expect(assign).toHaveBeenCalledWith('/'));
+    expect(
+      screen.queryByRole('link', { name: 'Integração Pluggy precisa de atenção' }),
+    ).not.toBeInTheDocument();
   });
 
   it('has a mobile hamburger button', () => {
